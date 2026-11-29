@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AnalyticsDwView } from "./components/AnalyticsDwView";
 import { Layout } from "./components/Layout";
 import { NoSqlCrudView } from "./components/NoSqlCrudView";
 import { RelationalCrudView } from "./components/RelationalCrudView";
@@ -65,22 +66,7 @@ export function App() {
 
       {activeTab === "nosql" && <NoSqlCrudView />}
 
-      {activeTab === "analytics" && (
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Parte 3 · Analytics Data Warehouse</h2>
-              <p className="card-subtitle">
-                Consultas ao Esquema Estrela (fato_turma + dimensões) populado pelo Apache Hop.
-              </p>
-            </div>
-            <span className="badge badge-green">Estrutura UI pronta</span>
-          </div>
-          <p className="empty-state">
-            Painel de gráficos e filtros 2020–2026 em preparação.
-          </p>
-        </section>
-      )}
+      {activeTab === "analytics" && <AnalyticsDwView />}
     </Layout>
   );
 }

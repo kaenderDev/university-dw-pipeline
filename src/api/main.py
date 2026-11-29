@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api.dependencies import AppRuntime
-from src.api.routers import nosql_crud, sql_crud
+from src.api.routers import dw_analytics, nosql_crud, sql_crud
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
@@ -84,6 +84,7 @@ def create_app(runtime: AppRuntime | None = None) -> FastAPI:
 
     fastapi_app.include_router(sql_crud.router)
     fastapi_app.include_router(nosql_crud.router)
+    fastapi_app.include_router(dw_analytics.router)
 
     @fastapi_app.get("/api/health", tags=["Infraestrutura"])
     def get_health(request: Request) -> dict[str, Any]:

@@ -158,3 +158,101 @@ export interface NoSqlConstraintsSummary {
     nivel: string[];
   };
 }
+
+// ---------------------------------------------------------------------------
+// Parte 3 — Data Warehouse (Esquema Estrela)
+// ---------------------------------------------------------------------------
+
+export interface DwFilterOptions {
+  tables_ready: boolean;
+  missing_tables: string[];
+  departamentos: Array<{ codigo_sigla: string; nome: string }>;
+  disciplinas: Array<{
+    codigo: string;
+    nome: string;
+    departamento_responsavel: string | null;
+  }>;
+  anos: number[];
+  fontes_origem: string[];
+}
+
+export interface DwStatusInfo {
+  tables_ready: boolean;
+  has_data: boolean;
+  total_rows_dw: number;
+  missing_tables: string[];
+  is_local_fallback: boolean;
+  database: string;
+  message: string;
+}
+
+export interface DwSummary {
+  total_turmas: number;
+  total_matriculados: number;
+  total_aprovados: number;
+  total_reprovados: number;
+  taxa_aprovacao: number;
+  taxa_reprovacao: number;
+  media_geral: number | null;
+}
+
+export interface DwSemesterPoint {
+  ano: number;
+  periodo: number;
+  rotulo_semestre: string;
+  total_turmas: number;
+  total_matriculados: number;
+  total_aprovados: number;
+  total_reprovados: number;
+  taxa_aprovacao: number;
+  taxa_reprovacao: number;
+  media_notas: number | null;
+}
+
+export interface DwDepartmentStats {
+  codigo_sigla: string;
+  nome: string;
+  total_turmas: number;
+  total_matriculados: number;
+  total_aprovados: number;
+  total_reprovados: number;
+  taxa_aprovacao: number;
+  taxa_reprovacao: number;
+  media_notas: number | null;
+}
+
+export interface DwDisciplineStats {
+  codigo: string;
+  nome: string;
+  departamento: string;
+  total_turmas: number;
+  total_matriculados: number;
+  total_aprovados: number;
+  total_reprovados: number;
+  taxa_aprovacao: number;
+  taxa_reprovacao: number;
+  media_notas: number | null;
+}
+
+export interface DwOverviewResponse {
+  dw_status: DwStatusInfo;
+  summary: DwSummary;
+  by_semester: DwSemesterPoint[];
+  by_department: DwDepartmentStats[];
+  by_discipline: DwDisciplineStats[];
+}
+
+export interface DwFactRow {
+  id_fato: number;
+  semestre: string;
+  departamento: string;
+  cod_disciplina: string;
+  disciplina: string;
+  professor: string;
+  codigo_turma: string | null;
+  fonte_origem: string | null;
+  num_discentes_matriculados: number | null;
+  media_notas: number | null;
+  num_aprovados: number | null;
+  num_reprovados: number | null;
+}

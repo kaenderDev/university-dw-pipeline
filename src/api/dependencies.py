@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import inspect, text
 
 from src.infrastructure import Config, MongoConnection, PostgresConnection
+from src.services.dw_analytics_service import DWAnalyticsService
 from src.services.nosql_service import NoSQLService
 from src.services.sql_service import SQLService
 
@@ -127,6 +128,7 @@ class AppRuntime:
     pg_dw: PostgresConnection = field(init=False)
     sql_service: SQLService = field(init=False)
     nosql_service: NoSQLService = field(init=False)
+    dw_service: DWAnalyticsService = field(init=False)
     _reload_env_on_reconnect: bool = field(init=False, default=True)
 
     def __post_init__(self) -> None:
@@ -142,6 +144,7 @@ class AppRuntime:
         self.pg_dw = PostgresConnection.for_dw(self.config)
         self.sql_service = SQLService(self.pg_operacional)
         self.nosql_service = NoSQLService(self.mongo_conn)
+        self.dw_service = DWAnalyticsService(self.pg_dw)
 
     def reconnect_all(self) -> dict[str, Any]:
         """Reestabelece as 3 conexões (útil caso RDS/Mongo fiquem disponíveis após o start)."""
@@ -161,6 +164,7 @@ class AppRuntime:
 
         self.sql_service = SQLService(self.pg_operacional)
         self.nosql_service = NoSQLService(self.mongo_conn)
+        self.dw_service = DWAnalyticsService(self.pg_dw)
 
         return self.health_snapshot()
 

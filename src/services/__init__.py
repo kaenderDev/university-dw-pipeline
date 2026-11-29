@@ -1,5 +1,6 @@
 """Camada de serviços do sistema (regras de negócio e transações)."""
 
+from src.services.dw_analytics_service import DWAnalyticsService
 from src.services.nosql_service import (
     NoSQLDomainError,
     NoSQLIntegrityError,
@@ -15,6 +16,7 @@ from src.services.sql_service import (
 )
 
 __all__ = [
+    "DWAnalyticsService",
     "EntityNotFoundError",
     "NoSQLDomainError",
     "NoSQLIntegrityError",
