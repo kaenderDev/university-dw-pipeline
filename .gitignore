@@ -21,3 +21,8 @@ data/
 # IDEs
 .vscode/
 .idea/
+
+# Frontend (Node.js / Vite / TypeScript)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
