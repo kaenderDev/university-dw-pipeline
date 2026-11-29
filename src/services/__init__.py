@@ -1,5 +1,12 @@
 """Camada de serviços do sistema (regras de negócio e transações)."""
 
+from src.services.nosql_service import (
+    NoSQLDomainError,
+    NoSQLIntegrityError,
+    NoSQLNotFoundError,
+    NoSQLService,
+    NoSQLServiceError,
+)
 from src.services.sql_service import (
     EntityNotFoundError,
     SQLIntegrityError,
@@ -9,6 +16,11 @@ from src.services.sql_service import (
 
 __all__ = [
     "EntityNotFoundError",
+    "NoSQLDomainError",
+    "NoSQLIntegrityError",
+    "NoSQLNotFoundError",
+    "NoSQLService",
+    "NoSQLServiceError",
     "SQLIntegrityError",
     "SQLService",
     "SQLServiceError",

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Layout } from "./components/Layout";
+import { NoSqlCrudView } from "./components/NoSqlCrudView";
+import { RelationalCrudView } from "./components/RelationalCrudView";
 import { fetchHealth, reconnectDatabases } from "./services/api";
 import type { AppTab, HealthResponse } from "./types/api";
 
@@ -59,39 +61,9 @@ export function App() {
       onRefreshHealth={loadHealth}
       onReconnect={handleReconnect}
     >
-      {activeTab === "relational" && (
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Parte 1 · CRUD Relacional (PostgreSQL)</h2>
-              <p className="card-subtitle">
-                Gerenciamento das entidades usuario, professor, turma e leciona via SQLService.
-              </p>
-            </div>
-            <span className="badge badge-blue">Estrutura UI pronta</span>
-          </div>
-          <p className="empty-state">
-            Módulo de formulários e tabelas em preparação na próxima entrega.
-          </p>
-        </section>
-      )}
+      {activeTab === "relational" && <RelationalCrudView />}
 
-      {activeTab === "nosql" && (
-        <section className="card">
-          <div className="card-header">
-            <div>
-              <h2 className="card-title">Parte 2 · CRUD NoSQL (MongoDB)</h2>
-              <p className="card-subtitle">
-                Coleções usuario, estudante, curso e vinculo com validação de domínio e integridade referencial.
-              </p>
-            </div>
-            <span className="badge badge-violet">Estrutura UI pronta</span>
-          </div>
-          <p className="empty-state">
-            Módulo de formulários e alertas de integridade em preparação na próxima entrega.
-          </p>
-        </section>
-      )}
+      {activeTab === "nosql" && <NoSqlCrudView />}
 
       {activeTab === "analytics" && (
         <section className="card">

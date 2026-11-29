@@ -7,10 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from src.api.dependencies import AppRuntime
+from src.api.routers import nosql_crud, sql_crud
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
@@ -50,6 +53,37 @@ def create_app(runtime: AppRuntime | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @fastapi_app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        errors = exc.errors()
+        first = errors[0] if errors else {}
+        loc = [str(part) for part in first.get("loc", ()) if part != "body"]
+        field_name = ".".join(loc) if loc else None
+        msg = first.get("msg", "Valor inválido para o domínio do campo.")
+        is_nosql = request.url.path.startswith("/api/nosql")
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": {
+                    "error_type": "domain_error",
+                    "title": (
+                        "Violação de Domínio / Not Null no MongoDB"
+                        if is_nosql
+                        else "Erro de Validação de Domínio / Not Null"
+                    ),
+                    "message": msg,
+                    "field": field_name,
+                    "constraint": "Pydantic / Domínio & Not Null",
+                    "suggestion": "Confira os valores permitidos, formatos (ex.: CPF numérico) e campos obrigatórios.",
+                }
+            },
+        )
+
+    fastapi_app.include_router(sql_crud.router)
+    fastapi_app.include_router(nosql_crud.router)
 
     @fastapi_app.get("/api/health", tags=["Infraestrutura"])
     def get_health(request: Request) -> dict[str, Any]:
