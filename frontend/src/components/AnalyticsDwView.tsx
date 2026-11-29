@@ -126,7 +126,7 @@ export function AnalyticsDwView() {
         <div className="card-header">
           <div>
             <h2 className="card-title">
-              Parte 3 · Analytics Data Warehouse (Esquema Estrela)
+              Analytics Data Warehouse (Esquema Estrela)
             </h2>
             <p className="card-subtitle">
               Métricas reais de fato_turma e dimensões (dim_semestre, dim_departamento, dim_disciplina, dim_professor) carregadas pelo Apache Hop.

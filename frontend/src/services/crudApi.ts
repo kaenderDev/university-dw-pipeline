@@ -41,7 +41,7 @@ export function toFeedbackNotice(err: unknown): FeedbackNotice {
 }
 
 // ---------------------------------------------------------------------------
-// Parte 1 — SQL Relacional
+// SQL Relacional
 // ---------------------------------------------------------------------------
 
 export const sqlApi = {
@@ -124,7 +124,7 @@ export const sqlApi = {
 };
 
 // ---------------------------------------------------------------------------
-// Parte 2 — NoSQL MongoDB
+// NoSQL MongoDB
 // ---------------------------------------------------------------------------
 
 export const nosqlApi = {

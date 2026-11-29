@@ -24,19 +24,19 @@ const TABS: Array<{
   {
     id: "relational",
     label: "CRUD Relacional",
-    badge: "Parte 1 · SQL",
+    badge: "SQL",
     icon: Database,
   },
   {
     id: "nosql",
     label: "CRUD NoSQL",
-    badge: "Parte 2 · MongoDB",
+    badge: "MongoDB",
     icon: FileJson2,
   },
   {
     id: "analytics",
     label: "Analytics DW",
-    badge: "Parte 3 · Hop",
+    badge: "Hop",
     icon: BarChart3,
   },
 ];

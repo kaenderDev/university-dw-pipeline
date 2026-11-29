@@ -55,7 +55,7 @@ export interface OperationLogEntry {
 }
 
 // ---------------------------------------------------------------------------
-// Parte 1 — SQL Relacional
+// SQL Relacional
 // ---------------------------------------------------------------------------
 
 export interface UsuarioSQL {
@@ -100,7 +100,7 @@ export interface SqlReferencias {
 }
 
 // ---------------------------------------------------------------------------
-// Parte 2 — NoSQL MongoDB
+// NoSQL MongoDB
 // ---------------------------------------------------------------------------
 
 export interface UsuarioNoSQL {
@@ -160,7 +160,7 @@ export interface NoSqlConstraintsSummary {
 }
 
 // ---------------------------------------------------------------------------
-// Parte 3 — Data Warehouse (Esquema Estrela)
+// Data Warehouse (Esquema Estrela)
 // ---------------------------------------------------------------------------
 
 export interface DwFilterOptions {

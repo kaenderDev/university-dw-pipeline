@@ -435,7 +435,7 @@ export function RelationalCrudView() {
       <div className="card" style={{ marginBottom: "1rem" }}>
         <div className="card-header">
           <div>
-            <h2 className="card-title">Parte 1 · CRUD Relacional (PostgreSQL / SQLService)</h2>
+            <h2 className="card-title">CRUD Relacional (PostgreSQL / SQLService)</h2>
             <p className="card-subtitle">
               Manipulação transacional das tabelas usuario, professor, turma e leciona com atualização imediata.
             </p>
@@ -1095,7 +1095,7 @@ export function RelationalCrudView() {
         )}
       </div>
 
-      <OperationLogCard entries={logs} title="Evidência em Tempo Real · PostgreSQL (Parte 1)" />
+      <OperationLogCard entries={logs} title="Evidência em Tempo Real · PostgreSQL" />
     </div>
   );
 }

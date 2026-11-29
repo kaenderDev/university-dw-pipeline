@@ -486,7 +486,7 @@ export function NoSqlCrudView() {
       <div className="card" style={{ marginBottom: "1rem" }}>
         <div className="card-header">
           <div>
-            <h2 className="card-title">Parte 2 · CRUD NoSQL (MongoDB com Restrições Relacionais)</h2>
+            <h2 className="card-title">CRUD NoSQL (MongoDB com Restrições Relacionais)</h2>
             <p className="card-subtitle">
               Coleções usuarios, estudantes, cursos e vinculos com validação em 3 camadas (Pydantic, NoSQLService e $jsonSchema/Índices).
             </p>
@@ -1199,7 +1199,7 @@ export function NoSqlCrudView() {
         )}
       </div>
 
-      <OperationLogCard entries={logs} title="Evidência em Tempo Real · MongoDB NoSQL (Parte 2)" />
+      <OperationLogCard entries={logs} title="Evidência em Tempo Real · MongoDB NoSQL" />
     </div>
   );
 }
