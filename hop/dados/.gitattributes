@@ -1,0 +1,2 @@
+# Mantém os CSVs byte a byte como o portal entrega (sem conversão LF/CRLF)
+*.csv -text
