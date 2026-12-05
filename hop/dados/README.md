@@ -2,6 +2,12 @@
 
 Arquivos CSV baixados do Portal de Dados Abertos da UFS (<https://dados.ufs.br>, licença CC-BY) em 05/12/2026. Eles estão aqui exatamente como o portal os entrega: toda limpeza e junção acontece nos pipelines do Apache Hop.
 
+Para baixar de novo (sobrescreve os arquivos desta pasta):
+
+```bash
+python scripts/download_ufs_data.py
+```
+
 | Arquivo | Conjunto no portal | Registros | Colunas |
 |---|---|---:|---:|
 | `unidades_academicas.csv` | `unidades_academicas` | 232 | 12 |
