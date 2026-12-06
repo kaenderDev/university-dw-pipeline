@@ -27,3 +27,7 @@ frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
+
+# Environments do Apache Hop (têm senhas). Só o exemplo vai para o git.
+hop/environments/*.json
+!hop/environments/exemplo-config.json

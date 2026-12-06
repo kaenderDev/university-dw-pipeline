@@ -1,0 +1,14 @@
+{
+  "metadataBaseFolder" : "${PROJECT_HOME}/metadata",
+  "unitTestsBasePath" : "${PROJECT_HOME}",
+  "dataSetsCsvFolder" : "${PROJECT_HOME}/datasets",
+  "enforcingExecutionInHome" : true,
+  "parentProjectName" : "default",
+  "config" : {
+    "variables" : [ {
+      "name" : "DIR_DADOS_UFS",
+      "value" : "${PROJECT_HOME}/dados",
+      "description" : "Pasta com os CSVs do dados.ufs.br"
+    } ]
+  }
+}
