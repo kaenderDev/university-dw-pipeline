@@ -1,6 +1,6 @@
 # Projeto Apache Hop: carga do esquema estrela
 
-Pipelines que levam os dados do Postgres operacional (Parte 1) e dos CSVs da UFS para o `universidade_dw`.
+Pipelines que levam os dados do Postgres operacional (Parte 1), do MongoDB (Parte 2) e dos CSVs da UFS para o `universidade_dw`.
 
 ```
 hop/
@@ -12,7 +12,7 @@ hop/
 │   ├── p_dim_professor.hpl
 │   ├── p_dim_semestre.hpl
 │   └── p_fato_turma.hpl
-├── metadata/rdbms/            conexões pg_operacional (origem) e pg_dw (destino), só com variáveis
+├── metadata/                  conexões pg_operacional e mongo_nosql (origens) e pg_dw (destino), só com variáveis
 ├── environments/
 │   └── exemplo-config.json    modelo do environment (os de verdade ficam fora do git, porque têm senha)
 └── dados/                     CSVs do dados.ufs.br
@@ -20,7 +20,17 @@ hop/
 
 ## Preparar uma máquina
 
-Precisa do Apache Hop 2.20 com Java 21.
+Precisa do Apache Hop 2.20 com Java 21 e do **plugin do MongoDB**, que não vem no zip do Hop. Baixe do Maven Central e coloque na pasta do Hop assim:
+
+```
+plugins/tech/mongodb/hop-tech-mongodb-2.20.0.jar        org/apache/hop/hop-tech-mongodb/2.20.0
+plugins/tech/mongodb/lib/bson-5.13.0.jar                org/mongodb/bson/5.13.0
+plugins/tech/mongodb/lib/bson-record-codec-5.13.0.jar   org/mongodb/bson-record-codec/5.13.0
+plugins/tech/mongodb/lib/mongodb-driver-core-5.13.0.jar org/mongodb/mongodb-driver-core/5.13.0
+plugins/tech/mongodb/lib/mongodb-driver-sync-5.13.0.jar org/mongodb/mongodb-driver-sync/5.13.0
+```
+
+(cada jar fica em `https://repo1.maven.org/maven2/<caminho da direita>/<nome do jar>`).
 
 1. Copie `environments/exemplo-config.json` para `environments/rds-config.json` e preencha host e senhas. Esse arquivo é ignorado pelo git.
 2. Registre o projeto e o environment. Pelo Hop GUI: **Projects → Add project** (pasta `hop/` do repositório) e **Environments → Add environment** (apontando para o `rds-config.json`). Ou pela linha de comando, dentro da pasta do Hop:
@@ -30,7 +40,7 @@ Precisa do Apache Hop 2.20 com Java 21.
    hop-conf.bat -ec -e=rds -ep=university-dw -eu=Production -eg="C:\caminho\university-dw-pipeline\hop\environments\rds-config.json"
    ```
 
-No dia da apresentação só muda o `rds-config.json`: os pipelines leem host, usuário e senha das variáveis `PG_OP_*` e `PG_DW_*`.
+No dia da apresentação só muda o `rds-config.json`: os pipelines leem host, usuário e senha das variáveis `PG_OP_*` (Postgres da Parte 1), `MONGO_*` (MongoDB da Parte 2) e `PG_DW_*` (DW). A máquina da apresentação precisa alcançar o MongoDB na porta 27017: o security group da instância na AWS tem que liberar o IP dela.
 
 ## Rodar
 
@@ -49,7 +59,7 @@ Cada etapa só começa se a anterior terminou sem erro.
 
 ## Como cada pipeline funciona
 
-Todos seguem o mesmo desenho: leem o Postgres e os CSVs, padronizam os campos (trim, maiúsculas, mesmos domínios), juntam as duas fontes e gravam no DW.
+Todos seguem o mesmo desenho: leem o Postgres, o MongoDB e os CSVs, padronizam os campos (trim, maiúsculas, mesmos domínios), juntam as duas fontes e gravam no DW.
 
 | Pipeline | Fontes | Decisões |
 |---|---|---|
@@ -74,6 +84,6 @@ Gravar linha a linha no RDS levaria horas: cada ida e volta custa ~120 ms e a fa
 2. Rode o workflow e confira as contagens.
 3. Rode de novo: as contagens não mudam.
 
-## Pendente
+## MongoDB
 
-A leitura do MongoDB (Parte 2) entra quando o card #7 estiver pronto. O Hop 2.20 não traz o plugin do MongoDB, então essa parte precisa de uma solução à parte.
+As coleções do MongoDB têm os mesmos campos das tabelas do Postgres, e cada pipeline lê as duas fontes. Quando a mesma linha vem das duas (as linhas originais do script estão nos dois bancos), vale a do Postgres, então nada é contado duas vezes. As linhas inseridas pelo CRUD de cada banco entram normalmente.

@@ -1,14 +1,84 @@
 {
   "variables": [
-    { "name": "PG_OP_HOST", "value": "HOST_DO_RDS", "description": "Postgres operacional (Parte 1): host" },
-    { "name": "PG_OP_PORT", "value": "5432", "description": "Postgres operacional: porta" },
-    { "name": "PG_OP_DB", "value": "universidade", "description": "Postgres operacional: database" },
-    { "name": "PG_OP_USER", "value": "professor", "description": "Postgres operacional: usuário (só leitura)" },
-    { "name": "PG_OP_PASSWORD", "value": "TROQUE_PELA_SENHA", "description": "Postgres operacional: senha" },
-    { "name": "PG_DW_HOST", "value": "HOST_DO_RDS", "description": "Data Warehouse: host" },
-    { "name": "PG_DW_PORT", "value": "5432", "description": "Data Warehouse: porta" },
-    { "name": "PG_DW_DB", "value": "universidade_dw", "description": "Data Warehouse: database" },
-    { "name": "PG_DW_USER", "value": "etl_user", "description": "Data Warehouse: usuário do ETL" },
-    { "name": "PG_DW_PASSWORD", "value": "TROQUE_PELA_SENHA", "description": "Data Warehouse: senha do etl_user" }
+    {
+      "name": "PG_OP_HOST",
+      "value": "HOST_DO_RDS",
+      "description": "Postgres operacional (Parte 1): host"
+    },
+    {
+      "name": "PG_OP_PORT",
+      "value": "5432",
+      "description": "Postgres operacional: porta"
+    },
+    {
+      "name": "PG_OP_DB",
+      "value": "eng_dados_ufs",
+      "description": "Postgres operacional: database"
+    },
+    {
+      "name": "PG_OP_USER",
+      "value": "professor",
+      "description": "Postgres operacional: usuário (só leitura)"
+    },
+    {
+      "name": "PG_OP_PASSWORD",
+      "value": "TROQUE_PELA_SENHA",
+      "description": "Postgres operacional: senha"
+    },
+    {
+      "name": "PG_DW_HOST",
+      "value": "HOST_DO_RDS",
+      "description": "Data Warehouse: host"
+    },
+    {
+      "name": "PG_DW_PORT",
+      "value": "5432",
+      "description": "Data Warehouse: porta"
+    },
+    {
+      "name": "PG_DW_DB",
+      "value": "universidade_dw",
+      "description": "Data Warehouse: database"
+    },
+    {
+      "name": "PG_DW_USER",
+      "value": "etl_user",
+      "description": "Data Warehouse: usuário do ETL"
+    },
+    {
+      "name": "PG_DW_PASSWORD",
+      "value": "TROQUE_PELA_SENHA",
+      "description": "Data Warehouse: senha do etl_user"
+    },
+    {
+      "name": "MONGO_HOST",
+      "value": "HOST_DO_MONGO",
+      "description": "MongoDB (Parte 2): host"
+    },
+    {
+      "name": "MONGO_PORT",
+      "value": "27017",
+      "description": "MongoDB: porta"
+    },
+    {
+      "name": "MONGO_DB",
+      "value": "universidade_nosql",
+      "description": "MongoDB: database"
+    },
+    {
+      "name": "MONGO_AUTH_DB",
+      "value": "admin",
+      "description": "MongoDB: database de autenticação"
+    },
+    {
+      "name": "MONGO_USER",
+      "value": "USUARIO_DO_MONGO",
+      "description": "MongoDB: usuário"
+    },
+    {
+      "name": "MONGO_PASSWORD",
+      "value": "TROQUE_PELA_SENHA",
+      "description": "MongoDB: senha"
+    }
   ]
 }
