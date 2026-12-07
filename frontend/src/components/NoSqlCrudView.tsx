@@ -152,12 +152,21 @@ export function NoSqlCrudView() {
     }
   };
 
+  // Confirmação na própria tela (alguns navegadores bloqueiam window.confirm):
+  // o primeiro clique arma o botão por alguns segundos e o segundo apaga.
+  const [confirmarApagar, setConfirmarApagar] = useState(false);
+  useEffect(() => {
+    if (!confirmarApagar) return;
+    const timer = window.setTimeout(() => setConfirmarApagar(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [confirmarApagar]);
+
   const handleClearAll = async () => {
-    const ok = window.confirm(
-      "Apagar TODOS os documentos das 16 coleções do MongoDB?\n\n" +
-        "Os validadores e índices continuam. Depois use \"Carregar script original\" para repopular."
-    );
-    if (!ok) return;
+    if (!confirmarApagar) {
+      setConfirmarApagar(true);
+      return;
+    }
+    setConfirmarApagar(false);
     setSubmitting(true);
     try {
       const counts = await nosqlApi.clearAll();
@@ -541,7 +550,7 @@ export function NoSqlCrudView() {
               disabled={submitting}
             >
               <Trash2 size={14} />
-              Apagar dados do MongoDB
+              {confirmarApagar ? "Clique de novo para APAGAR tudo" : "Apagar dados do MongoDB"}
             </button>
             <button
               type="button"
