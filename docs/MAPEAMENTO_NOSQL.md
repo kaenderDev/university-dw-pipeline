@@ -166,8 +166,6 @@ obrigatório no Pydantic (camada 1). Os schemas das 12 coleções do catálogo u
 
 ## 4. Diferenças em relação ao relacional (decisões do grupo)
 
-Para ser transparente na apresentação, estas são as diferenças conscientes:
-
 1. **`ON DELETE` das 4 coleções do CRUD é `RESTRICT`** (o script usa `SET NULL`). É a regra que já
    estava no `NoSQLService`: o CRUD bloqueia a remoção de usuário, estudante ou curso com dependentes
    e mostra a mensagem ao usuário, em vez de apagar a referência em silêncio. `estudantes.usuario_cpf` e
