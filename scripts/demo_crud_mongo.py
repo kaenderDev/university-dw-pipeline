@@ -5,9 +5,6 @@ usuario, estudante, curso e vinculo e, antes e depois de cada uma, consulta a co
 MongoDB (documento e contagem). Mostra também as restrições recusando operações inválidas.
 Tudo vai para a tela e para um arquivo em ``docs/evidencias/`` que pode ir no relatório.
 
-Uso (na AWS, para a apresentação):
-    python scripts/demo_crud_mongo.py
-
 O script se recusa a rodar no mock em memória, porque a evidência precisa ser da AWS de verdade.
 ``--allow-fallback`` libera o mock apenas para ensaiar o roteiro. Os documentos criados usam
 chaves de demonstração e são removidos no final do próprio script.
@@ -84,7 +81,7 @@ class Demo:
         self.service = NoSQLService(connection)
         self.out = out
 
-    # --- consultas diretas ao MongoDB (o "efeito no banco") -----------------------------------
+    #  consultas diretas ao MongoDB (o "efeito no banco")
     def doc(self, collection: str, filtro: dict[str, Any]) -> str:
         found = self.connection.get_collection(collection).find_one(filtro)
         return json.dumps(_plain(found), ensure_ascii=False, indent=2) if found else "null  (documento não existe)"
@@ -121,7 +118,7 @@ class Demo:
         depois = {name: self.count(name) for name in totais}
         self.out.say(f"Contagens antes {totais} e depois {depois}: {'inalteradas' if totais == depois else 'ALTERADAS'}.")
 
-    # --- limpeza de sobras de uma execução anterior --------------------------------------------
+    # limpeza de sobras de uma execução anterior
     def cleanup(self) -> None:
         for name, filtro in (
             ("vinculos", {"id_vinculo": VINCULO}),
@@ -131,7 +128,7 @@ class Demo:
         ):
             self.connection.get_collection(name).delete_many(filtro)
 
-    # --- roteiro -------------------------------------------------------------------------------
+    # roteiro
     def run(self) -> None:
         s = self.service
         self.cleanup()
