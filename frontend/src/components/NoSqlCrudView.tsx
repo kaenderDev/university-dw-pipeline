@@ -152,6 +152,31 @@ export function NoSqlCrudView() {
     }
   };
 
+  const handleClearAll = async () => {
+    const ok = window.confirm(
+      "Apagar TODOS os documentos das 16 coleções do MongoDB?\n\n" +
+        "Os validadores e índices continuam. Depois use \"Carregar script original\" para repopular."
+    );
+    if (!ok) return;
+    setSubmitting(true);
+    try {
+      const counts = await nosqlApi.clearAll();
+      await loadAll();
+      const total = Object.values(counts).reduce((soma, n) => soma + n, 0);
+      setNotice({
+        kind: "success",
+        title: "Dados do MongoDB apagados",
+        message: `${total} documento(s) removido(s) das 16 coleções. Validadores $jsonSchema e índices únicos continuam ativos.`,
+        timestamp: nowTime(),
+      });
+      pushLog("DELETE", "MongoDB (16 coleções)", `${total} documento(s) removido(s)`);
+    } catch (err) {
+      setNotice(toFeedbackNotice(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // Simulações didáticas para evidenciar validação de Integridade e Domínio ao professor
   const simulateInvalidFk = async () => {
     setSubmitting(true);
@@ -508,6 +533,15 @@ export function NoSqlCrudView() {
             >
               <Database size={14} />
               Carregar script original
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => void handleClearAll()}
+              disabled={submitting}
+            >
+              <Trash2 size={14} />
+              Apagar dados do MongoDB
             </button>
             <button
               type="button"

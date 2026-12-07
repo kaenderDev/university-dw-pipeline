@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -50,6 +50,10 @@ export function AnalyticsDwView() {
     fontes_origem: [],
   });
   const [overview, setOverview] = useState<DwOverviewResponse | null>(null);
+  // Na primeira carga o período vai do primeiro ao último ano que existe no DW
+  const periodoIniciado = useRef(false);
+  // Ignora respostas de requisições antigas que cheguem depois de uma mais nova
+  const ultimaRequisicao = useRef(0);
   const [factRows, setFactRows] = useState<DwFactRow[]>([]);
 
   const visibleDisciplinas = useMemo(() => {
@@ -60,6 +64,7 @@ export function AnalyticsDwView() {
   }, [departamento, filters.disciplinas]);
 
   const loadAnalytics = useCallback(async () => {
+    const requisicao = ++ultimaRequisicao.current;
     setLoading(true);
     try {
       const safeInicio = Math.min(anoInicio, anoFim);
@@ -76,7 +81,13 @@ export function AnalyticsDwView() {
         dwApi.getOverview(query),
         dwApi.getTurmas({ ...query, limit: 50 }),
       ]);
+      if (requisicao !== ultimaRequisicao.current) return;
       setFilters(filterData);
+      if (!periodoIniciado.current && filterData.tables_ready && filterData.anos.length > 0) {
+        periodoIniciado.current = true;
+        setAnoInicio(Math.min(...filterData.anos));
+        setAnoFim(Math.max(...filterData.anos));
+      }
       setOverview(overviewData);
       setFactRows(turmasData);
     } catch (err) {
@@ -107,8 +118,8 @@ export function AnalyticsDwView() {
   const handleClearFilters = () => {
     setDepartamento("");
     setDisciplina("");
-    setAnoInicio(2020);
-    setAnoFim(2026);
+    setAnoInicio(Math.min(...filters.anos));
+    setAnoFim(Math.max(...filters.anos));
     setFonteOrigem("");
   };
 
@@ -116,6 +127,12 @@ export function AnalyticsDwView() {
   const dwStatus = overview?.dw_status;
   const semesterData = overview?.by_semester ?? [];
   const departmentData = overview?.by_department ?? [];
+  // Só turmas com nota (Postgres e MongoDB) entram nos gráficos de aprovação e média:
+  // os CSVs da UFS não trazem notas.
+  const semesterRates = semesterData.filter((p) => p.taxa_aprovacao != null);
+  const semesterGrades = semesterData.filter((p) => p.media_notas != null);
+  const departmentRates = departmentData.filter((d) => d.taxa_aprovacao != null);
+  const avaliados = (summary?.total_aprovados ?? 0) + (summary?.total_reprovados ?? 0);
 
   return (
     <div>
@@ -188,13 +205,13 @@ export function AnalyticsDwView() {
           </label>
 
           <label className="form-field">
-            <span className="form-label">Ano Início (2020–2026)</span>
+            <span className="form-label">Ano Início</span>
             <select
               className="form-select"
               value={anoInicio}
               onChange={(e) => setAnoInicio(Number(e.target.value))}
             >
-              {[2020, 2021, 2022, 2023, 2024, 2025, 2026].map((year) => (
+              {filters.anos.map((year) => (
                 <option key={year} value={year}>
                   {year}
                 </option>
@@ -203,13 +220,13 @@ export function AnalyticsDwView() {
           </label>
 
           <label className="form-field">
-            <span className="form-label">Ano Fim (2020–2026)</span>
+            <span className="form-label">Ano Fim</span>
             <select
               className="form-select"
               value={anoFim}
               onChange={(e) => setAnoFim(Number(e.target.value))}
             >
-              {[2020, 2021, 2022, 2023, 2024, 2025, 2026].map((year) => (
+              {filters.anos.map((year) => (
                 <option key={year} value={year}>
                   {year}
                 </option>
@@ -289,10 +306,12 @@ export function AnalyticsDwView() {
             <TrendingUp size={16} />
           </div>
           <div style={{ fontSize: "1.65rem", fontWeight: 700, marginTop: "0.35rem", color: "var(--emerald-600)" }}>
-            {summary ? `${summary.taxa_aprovacao.toFixed(1)}%` : "0.0%"}
+            {summary?.taxa_aprovacao != null ? `${summary.taxa_aprovacao.toFixed(1)}%` : "—"}
           </div>
           <div style={{ fontSize: "0.76rem", color: "var(--rose-600)" }}>
-            Reprovação: {summary ? `${summary.taxa_reprovacao.toFixed(1)}%` : "0.0%"}
+            {summary?.taxa_reprovacao != null
+              ? `Reprovação: ${summary.taxa_reprovacao.toFixed(1)}% · ${avaliados} aluno(s) com nota`
+              : "Nenhuma turma com nota neste filtro"}
           </div>
         </div>
 
@@ -305,7 +324,7 @@ export function AnalyticsDwView() {
             {summary?.media_geral != null ? summary.media_geral.toFixed(2) : "—"}
           </div>
           <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
-            Média ponderada por discentes
+            Média ponderada por discentes com nota
           </div>
         </div>
       </section>
@@ -316,15 +335,15 @@ export function AnalyticsDwView() {
           <div className="card-header">
             <div>
               <h3 className="card-title">Taxa de Aprovação vs. Reprovação por Semestre</h3>
-              <p className="card-subtitle">Percentuais calculados sobre fato_turma (2020–2026)</p>
+              <p className="card-subtitle">Sobre os alunos com nota (Postgres e MongoDB). Os CSVs da UFS não têm notas.</p>
             </div>
           </div>
-          {semesterData.length === 0 ? (
-            <div className="empty-state">Sem dados semestrais para os filtros selecionados.</div>
+          {semesterRates.length === 0 ? (
+            <div className="empty-state">Nenhuma turma com nota nos filtros selecionados.</div>
           ) : (
             <div style={{ width: "100%", height: 300 }}>
               <ResponsiveContainer>
-                <BarChart data={semesterData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                <BarChart data={semesterRates} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                   <XAxis dataKey="rotulo_semestre" fontSize={12} />
                   <YAxis domain={[0, 100]} unit="%" fontSize={12} />
@@ -356,16 +375,16 @@ export function AnalyticsDwView() {
         <section className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Média de Notas por Semestre (2020–2026)</h3>
+              <h3 className="card-title">Média de Notas por Semestre</h3>
               <p className="card-subtitle">Evolução temporal da nota média ponderada</p>
             </div>
           </div>
-          {semesterData.length === 0 ? (
-            <div className="empty-state">Sem série temporal de notas para os filtros atuais.</div>
+          {semesterGrades.length === 0 ? (
+            <div className="empty-state">Nenhuma turma com nota nos filtros selecionados.</div>
           ) : (
             <div style={{ width: "100%", height: 300 }}>
               <ResponsiveContainer>
-                <AreaChart data={semesterData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                <AreaChart data={semesterGrades} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
                   <defs>
                     <linearGradient id="notaGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
@@ -399,15 +418,15 @@ export function AnalyticsDwView() {
         <div className="card-header">
           <div>
             <h3 className="card-title">Desempenho Consolidado por Departamento</h3>
-            <p className="card-subtitle">Comparativo de aprovação, reprovação e volume de turmas</p>
+            <p className="card-subtitle">Aprovação e reprovação dos departamentos com turmas com nota</p>
           </div>
         </div>
-        {departmentData.length === 0 ? (
-          <div className="empty-state">Nenhum departamento encontrado no DW para este filtro.</div>
+        {departmentRates.length === 0 ? (
+          <div className="empty-state">Nenhum departamento com turmas com nota neste filtro.</div>
         ) : (
           <div style={{ width: "100%", height: 280 }}>
             <ResponsiveContainer>
-              <BarChart data={departmentData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+              <BarChart data={departmentRates} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="codigo_sigla" fontSize={12} />
                 <YAxis domain={[0, 100]} unit="%" fontSize={12} />

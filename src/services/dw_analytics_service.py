@@ -104,8 +104,7 @@ class DWAnalyticsService:
                 int(row[0])
                 for row in session.execute(
                     text(
-                        f"SELECT DISTINCT ano FROM {prefix}dim_semestre "
-                        "WHERE ano BETWEEN 2020 AND 2026 ORDER BY ano"
+                        f"SELECT DISTINCT ano FROM {prefix}dim_semestre ORDER BY ano"
                     )
                 ).all()
                 if row[0] is not None
@@ -286,11 +285,13 @@ class DWAnalyticsService:
                 "by_discipline": [],
             }
 
-        def _rates(aprov: int, reprov: int, matric: int) -> tuple[float, float]:
-            denom = matric if matric > 0 else (aprov + reprov)
-            if denom <= 0:
-                return 0.0, 0.0
-            return round((aprov / denom) * 100, 2), round((reprov / denom) * 100, 2)
+        def _rates(aprov: int, reprov: int, matric: int) -> tuple[float | None, float | None]:
+            # A taxa é calculada sobre os alunos com nota (aprovados + reprovados). As turmas dos
+            # CSVs da UFS não têm nota; usar os matriculados como base daria 0% para tudo.
+            avaliados = aprov + reprov
+            if avaliados <= 0:
+                return None, None
+            return round((aprov / avaliados) * 100, 2), round((reprov / avaliados) * 100, 2)
 
         tot_aprov = int(summary_row["total_aprovados"] or 0)
         tot_reprov = int(summary_row["total_reprovados"] or 0)

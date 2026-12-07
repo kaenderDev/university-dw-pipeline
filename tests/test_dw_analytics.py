@@ -167,6 +167,25 @@ class TestDWAnalytics(unittest.TestCase):
         self.assertEqual(rows[0]["departamento"], "DMA")
         self.assertEqual(rows[0]["semestre"], "2026.1")
 
+    def test_turmas_sem_nota_nao_diluem_a_taxa_de_aprovacao(self) -> None:
+        self._populate_star_schema()
+        # Turma vinda dos CSVs da UFS: tem matriculados, mas nenhuma nota
+        with self.runtime.pg_dw.get_session() as session:
+            session.execute(text("INSERT INTO fato_turma VALUES (4, 1, 2, 2, 2, 'T09', 'UFS', 500, NULL, NULL, NULL)"))
+
+        data = self.client.get("/api/dw/overview?ano_inicio=2020&ano_fim=2026").json()
+        self.assertEqual(data["summary"]["total_matriculados"], 650)
+        self.assertAlmostEqual(data["summary"]["taxa_aprovacao"], 75.33, places=2)
+
+        # Só com turmas sem nota no filtro, a taxa fica vazia em vez de 0%
+        so_ufs = self.client.get("/api/dw/overview?fonte_origem=UFS").json()
+        self.assertEqual(so_ufs["summary"]["total_turmas"], 1)
+        self.assertIsNone(so_ufs["summary"]["taxa_aprovacao"])
+        self.assertIsNone(so_ufs["summary"]["media_geral"])
+
+        # Os filtros oferecem todos os anos do DW, não só 2020–2026
+        self.assertEqual(self.client.get("/api/dw/filters").json()["anos"], [2020, 2023, 2026])
+
 
 if __name__ == "__main__":
     unittest.main()

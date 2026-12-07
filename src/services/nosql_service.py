@@ -437,3 +437,16 @@ class NoSQLService:
 
         report = ScriptLoader(self.connection, nosql_service=self).load_file()
         return dict(report.inseridos)
+
+    def clear_all_data(self) -> dict[str, int]:
+        """Apaga todos os documentos das 16 coleções e devolve quantos saíram de cada uma.
+
+        Usa ``delete_many`` em vez de ``drop``: as coleções continuam existindo com os
+        validadores ``$jsonSchema`` e os índices únicos, prontas para receber a carga de novo.
+        """
+        from src.repositories.nosql.mongo_schema_validators import COLLECTION_SCHEMAS
+
+        return {
+            name: self.connection.get_collection(name).delete_many({}).deleted_count
+            for name in COLLECTION_SCHEMAS
+        }

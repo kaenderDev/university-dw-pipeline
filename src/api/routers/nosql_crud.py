@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request, status
 
 from src.api.errors import raise_structured_http_error
 from src.domain.models_nosql import (
@@ -28,6 +28,7 @@ from src.domain.models_nosql import (
 from src.domain.models_nosql_catalog import CATALOG_KEY_FIELDS
 from src.services.nosql_catalog_service import CatalogService
 from src.services.nosql_service import NoSQLService, NoSQLServiceError
+from src.services.script_loader import ScriptLoadError
 
 router = APIRouter(prefix="/api/nosql", tags=["Parte 2 · CRUD NoSQL"])
 
@@ -88,8 +89,26 @@ def seed_nosql_data(request: Request) -> dict[str, int]:
     """Carrega as linhas do script original universidade nas 16 coleções (idempotente)."""
     try:
         return _service(request).seed_sample_data()
+    except ScriptLoadError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "error_type": "integrity_error",
+                "title": "Conflito com dados que já estão no MongoDB",
+                "message": str(exc),
+                "field": None,
+                "constraint": "Índice único / chave de negócio",
+                "suggestion": "Use \"Apagar dados do MongoDB\" e depois carregue o script de novo.",
+            },
+        ) from exc
     except NoSQLServiceError as exc:
         raise_structured_http_error(exc)
+
+
+@router.post("/limpar")
+def clear_nosql_data(request: Request) -> dict[str, int]:
+    """Apaga todos os documentos das 16 coleções (validadores e índices continuam)."""
+    return _service(request).clear_all_data()
 
 
 # -----------------------------------------------------------------------------

@@ -88,6 +88,15 @@ class TestApiCrud(unittest.TestCase):
         again = self.client.post("/api/nosql/seed").json()
         self.assertEqual(sum(again.values()), 0)
 
+        # Apagar esvazia as 16 coleções e a carga seguinte repõe o script inteiro
+        cleared = self.client.post("/api/nosql/limpar")
+        self.assertEqual(cleared.status_code, 200)
+        self.assertEqual(len(cleared.json()), 16)
+        self.assertEqual(cleared.json()["cursa"], 77)
+        self.assertEqual(sum(self.client.get("/api/nosql/colecoes").json().values()), 0)
+        reloaded = self.client.post("/api/nosql/seed").json()
+        self.assertEqual(reloaded, seeded)
+
         # As 16 coleções ficam visíveis (contagem e leitura das 12 do catálogo)
         counts = self.client.get("/api/nosql/colecoes").json()
         self.assertEqual(len(counts), 16)
