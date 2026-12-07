@@ -131,6 +131,8 @@ export const nosqlApi = {
   getConstraints: () => apiRequest<NoSqlConstraintsSummary>("/api/nosql/constraints"),
   seedSample: () =>
     apiRequest<Record<string, number>>("/api/nosql/seed", { method: "POST" }),
+  clearAll: () =>
+    apiRequest<Record<string, number>>("/api/nosql/limpar", { method: "POST" }),
 
   listUsuarios: () => apiRequest<UsuarioNoSQL[]>("/api/nosql/usuarios"),
   createUsuario: (body: Partial<UsuarioNoSQL>) =>

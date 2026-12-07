@@ -191,8 +191,9 @@ export interface DwSummary {
   total_matriculados: number;
   total_aprovados: number;
   total_reprovados: number;
-  taxa_aprovacao: number;
-  taxa_reprovacao: number;
+  /** null quando nenhuma turma do filtro tem nota (ex.: só turmas dos CSVs da UFS) */
+  taxa_aprovacao: number | null;
+  taxa_reprovacao: number | null;
   media_geral: number | null;
 }
 
@@ -204,8 +205,9 @@ export interface DwSemesterPoint {
   total_matriculados: number;
   total_aprovados: number;
   total_reprovados: number;
-  taxa_aprovacao: number;
-  taxa_reprovacao: number;
+  /** null quando nenhuma turma do filtro tem nota (ex.: só turmas dos CSVs da UFS) */
+  taxa_aprovacao: number | null;
+  taxa_reprovacao: number | null;
   media_notas: number | null;
 }
 
@@ -216,8 +218,9 @@ export interface DwDepartmentStats {
   total_matriculados: number;
   total_aprovados: number;
   total_reprovados: number;
-  taxa_aprovacao: number;
-  taxa_reprovacao: number;
+  /** null quando nenhuma turma do filtro tem nota (ex.: só turmas dos CSVs da UFS) */
+  taxa_aprovacao: number | null;
+  taxa_reprovacao: number | null;
   media_notas: number | null;
 }
 
@@ -229,8 +232,9 @@ export interface DwDisciplineStats {
   total_matriculados: number;
   total_aprovados: number;
   total_reprovados: number;
-  taxa_aprovacao: number;
-  taxa_reprovacao: number;
+  /** null quando nenhuma turma do filtro tem nota (ex.: só turmas dos CSVs da UFS) */
+  taxa_aprovacao: number | null;
+  taxa_reprovacao: number | null;
   media_notas: number | null;
 }
 
