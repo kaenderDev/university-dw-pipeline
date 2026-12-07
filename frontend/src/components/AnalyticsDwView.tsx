@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -14,6 +14,7 @@ import {
 import {
   Award,
   BookOpen,
+  Loader2,
   Database,
   FilterX,
   Info,
@@ -93,7 +94,7 @@ export function AnalyticsDwView() {
     } catch (err) {
       setNotice(toFeedbackNotice(err));
     } finally {
-      setLoading(false);
+      if (requisicao === ultimaRequisicao.current) setLoading(false);
     }
   }, [anoFim, anoInicio, departamento, disciplina, fonteOrigem]);
 
@@ -129,8 +130,6 @@ export function AnalyticsDwView() {
   const departmentData = overview?.by_department ?? [];
   // Só turmas com nota (Postgres e MongoDB) entram nos gráficos de aprovação e média:
   // os CSVs da UFS não trazem notas.
-  const semesterRates = semesterData.filter((p) => p.taxa_aprovacao != null);
-  const semesterGrades = semesterData.filter((p) => p.media_notas != null);
   const departmentRates = departmentData.filter((d) => d.taxa_aprovacao != null);
   const avaliados = (summary?.total_aprovados ?? 0) + (summary?.total_reprovados ?? 0);
 
@@ -252,6 +251,16 @@ export function AnalyticsDwView() {
         </div>
       </section>
 
+      {loading && (
+        <div className="alert-box integrity" role="status" style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <Loader2 size={18} className="spin" />
+          <span>
+            Atualizando as métricas do DW para {Math.min(anoInicio, anoFim)}–{Math.max(anoInicio, anoFim)}… a
+            consulta no RDS leva alguns segundos.
+          </span>
+        </div>
+      )}
+
       {/* Banner informativo caso o DW ainda não tenha carga do Apache Hop */}
       {dwStatus && (!dwStatus.tables_ready || !dwStatus.has_data) && (
         <div className="alert-box integrity">
@@ -273,7 +282,10 @@ export function AnalyticsDwView() {
       )}
 
       {/* KPIs */}
-      <section className="grid-4" style={{ marginBottom: "1rem" }}>
+      <section
+        className="grid-4"
+        style={{ marginBottom: "1rem", opacity: loading ? 0.45 : 1, transition: "opacity 0.2s" }}
+      >
         <div className="card">
           <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-muted)", fontSize: "0.8rem" }}>
             <span>Turmas Analisadas</span>
@@ -329,44 +341,59 @@ export function AnalyticsDwView() {
         </div>
       </section>
 
-      {/* Gráficos Principais */}
-      <div className="grid-2" style={{ marginBottom: "1rem" }}>
+      {/* Gráficos Principais: todos os semestres do filtro (2017 a 2026).
+          Barras = volume (todas as fontes); linha = nota, só onde existe nota. */}
+      <div
+        className="grid-2"
+        style={{ marginBottom: "1rem", opacity: loading ? 0.45 : 1, transition: "opacity 0.2s" }}
+      >
         <section className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Taxa de Aprovação vs. Reprovação por Semestre</h3>
-              <p className="card-subtitle">Sobre os alunos com nota (Postgres e MongoDB). Os CSVs da UFS não têm notas.</p>
+              <h3 className="card-title">Matriculados e Taxa de Aprovação por Semestre</h3>
+              <p className="card-subtitle">
+                Barras: matriculados de todas as fontes. Linha: aprovação dos alunos com nota (só a Parte 1 tem notas; os CSVs da UFS não têm).
+              </p>
             </div>
           </div>
-          {semesterRates.length === 0 ? (
-            <div className="empty-state">Nenhuma turma com nota nos filtros selecionados.</div>
+          {semesterData.length === 0 ? (
+            <div className="empty-state">Sem dados semestrais para os filtros selecionados.</div>
           ) : (
             <div style={{ width: "100%", height: 300 }}>
               <ResponsiveContainer>
-                <BarChart data={semesterRates} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                <ComposedChart data={semesterData} margin={{ top: 10, right: 8, left: 0, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="rotulo_semestre" fontSize={12} />
-                  <YAxis domain={[0, 100]} unit="%" fontSize={12} />
+                  <XAxis dataKey="rotulo_semestre" fontSize={11} interval="preserveStartEnd" />
+                  <YAxis
+                    yAxisId="vol"
+                    fontSize={11}
+                    tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))}
+                  />
+                  <YAxis yAxisId="taxa" orientation="right" domain={[0, 100]} unit="%" fontSize={11} />
                   <Tooltip
-                    formatter={(value: number, name: string) => [
-                      `${Number(value).toFixed(2)}%`,
-                      name,
-                    ]}
+                    formatter={(value, rawName) => {
+                      const name = String(rawName);
+                      return value == null
+                        ? ["sem nota", name]
+                        : name.includes("%")
+                          ? [`${Number(value).toFixed(1)}%`, name]
+                          : [Number(value).toLocaleString("pt-BR"), name];
+                    }}
                   />
                   <Legend />
-                  <Bar
+                  <Bar yAxisId="vol" dataKey="total_matriculados" name="Matriculados" fill="#93c5fd" radius={[4, 4, 0, 0]} />
+                  <Line
+                    yAxisId="taxa"
+                    type="monotone"
                     dataKey="taxa_aprovacao"
                     name="Aprovação (%)"
-                    fill="#10b981"
-                    radius={[4, 4, 0, 0]}
+                    stroke="#059669"
+                    strokeWidth={2.5}
+                    dot={{ r: 5, fill: "#059669" }}
+                    connectNulls={false}
+                    isAnimationActive={false}
                   />
-                  <Bar
-                    dataKey="taxa_reprovacao"
-                    name="Reprovação (%)"
-                    fill="#f43f5e"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           )}
@@ -375,38 +402,46 @@ export function AnalyticsDwView() {
         <section className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title">Média de Notas por Semestre</h3>
-              <p className="card-subtitle">Evolução temporal da nota média ponderada</p>
+              <h3 className="card-title">Turmas e Média de Notas por Semestre</h3>
+              <p className="card-subtitle">
+                Barras: turmas de todas as fontes. Linha: média ponderada das notas, onde existe nota.
+              </p>
             </div>
           </div>
-          {semesterGrades.length === 0 ? (
-            <div className="empty-state">Nenhuma turma com nota nos filtros selecionados.</div>
+          {semesterData.length === 0 ? (
+            <div className="empty-state">Sem dados semestrais para os filtros selecionados.</div>
           ) : (
             <div style={{ width: "100%", height: 300 }}>
               <ResponsiveContainer>
-                <AreaChart data={semesterGrades} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
-                  <defs>
-                    <linearGradient id="notaGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#2563eb" stopOpacity={0.03} />
-                    </linearGradient>
-                  </defs>
+                <ComposedChart data={semesterData} margin={{ top: 10, right: 8, left: 0, bottom: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="rotulo_semestre" fontSize={12} />
-                  <YAxis domain={[0, 10]} fontSize={12} />
+                  <XAxis dataKey="rotulo_semestre" fontSize={11} interval="preserveStartEnd" />
+                  <YAxis yAxisId="vol" fontSize={11} />
+                  <YAxis yAxisId="nota" orientation="right" domain={[0, 10]} fontSize={11} />
                   <Tooltip
-                    formatter={(value: number) => [Number(value).toFixed(2), "Média de Notas"]}
+                    formatter={(value, rawName) => {
+                      const name = String(rawName);
+                      return value == null
+                        ? ["sem nota", name]
+                        : name === "Média de Notas"
+                          ? [Number(value).toFixed(2), name]
+                          : [Number(value).toLocaleString("pt-BR"), name];
+                    }}
                   />
-                  <Area
+                  <Legend />
+                  <Bar yAxisId="vol" dataKey="total_turmas" name="Turmas" fill="#c7d2fe" radius={[4, 4, 0, 0]} />
+                  <Line
+                    yAxisId="nota"
                     type="monotone"
                     dataKey="media_notas"
                     name="Média de Notas"
                     stroke="#2563eb"
                     strokeWidth={2.5}
-                    fill="url(#notaGradient)"
-                    dot={{ r: 4, fill: "#1d4ed8" }}
+                    dot={{ r: 5, fill: "#1d4ed8" }}
+                    connectNulls={false}
+                    isAnimationActive={false}
                   />
-                </AreaChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           )}
