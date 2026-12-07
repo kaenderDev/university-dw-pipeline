@@ -3,7 +3,7 @@
   <info>
     <name>p_dim_professor</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Carrega dw.dim_professor a partir do Postgres (Parte 1), de docentes.csv e das turmas</description>
+    <description>Carrega dw.dim_professor a partir do Postgres (Parte 1), do MongoDB (Parte 2), de docentes.csv e das turmas</description>
     <extended_description/>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
@@ -20,10 +20,10 @@
   </info>
   <notepads>
     <notepad>
-      <note>dim_professor: chave natural = matrícula (Parte 1) ou nome em maiúsculas (UFS). Da UFS entram os docentes ativos (docentes.csv) e todo nome que aparece nas turmas 2020-2026. Quem não está em docentes.csv fica com jornada, formação e lotação NÃO INFORMADO. Jornada e formação são convertidas para o padrão da Parte 1 (DE, 40h, 20h / Doutorado...).</note>
+      <note>dim_professor: chave natural = matrícula (Parte 1/2) ou nome em maiúsculas (UFS). No MongoDB o nome vem de usuarios (pelo cpf) e a lotação de departamentos. Se a mesma matrícula vem do Postgres e do MongoDB, vale a do Postgres. Da UFS entram os docentes ativos e todo nome das turmas 2020-2026; quem não está em docentes.csv fica com NÃO INFORMADO. Jornada e formação vão para o padrão da Parte 1 (DE, 40h, 20h / Doutorado...).</note>
       <xloc>80</xloc>
       <yloc>16</yloc>
-      <width>900</width>
+      <width>1000</width>
       <heigth>56</heigth>
       <fontname>Segoe UI</fontname>
       <fontsize>10</fontsize>
@@ -42,7 +42,7 @@
     <notepad>
       <note>Carga idempotente: o conteúdo atual do DW é lido de uma vez e comparado com os dados novos (Merge rows diff). Só linhas novas (insert) ou alteradas (update) vão para o banco, em lote. Rodar de novo não duplica nada.</note>
       <xloc>80</xloc>
-      <yloc>656</yloc>
+      <yloc>896</yloc>
       <width>760</width>
       <heigth>40</heigth>
       <fontname>Segoe UI</fontname>
@@ -78,6 +78,11 @@
     </hop>
     <hop>
       <from>Campos (Postgres)</from>
+      <to>Prioridade 1 (Postgres)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Prioridade 1 (Postgres)</from>
       <to>Ordena pela chave</to>
       <enabled>Y</enabled>
     </hop>
@@ -163,12 +168,67 @@
     </hop>
     <hop>
       <from>Campos (UFS)</from>
+      <to>Prioridade 3 (UFS)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Prioridade 3 (UFS)</from>
+      <to>Ordena pela chave</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: professores</from>
+      <to>Nome do professor (usuarios)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: usuarios</from>
+      <to>Nome do professor (usuarios)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Nome do professor (usuarios)</from>
+      <to>Nome do departamento</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: departamentos</from>
+      <to>Nome do departamento</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Nome do departamento</from>
+      <to>Padroniza (MongoDB)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Padroniza (MongoDB)</from>
+      <to>Vazios viram NÃO INFORMADO (MongoDB)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Vazios viram NÃO INFORMADO (MongoDB)</from>
+      <to>Campos (MongoDB)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Campos (MongoDB)</from>
+      <to>Prioridade 2 (MongoDB)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Prioridade 2 (MongoDB)</from>
       <to>Ordena pela chave</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>Ordena pela chave</from>
       <to>Uma linha por professor</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Uma linha por professor</from>
+      <to>Campos do DW</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
@@ -182,7 +242,7 @@
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Uma linha por professor</from>
+      <from>Campos do DW</from>
       <to>Compara com o DW</to>
       <enabled>Y</enabled>
     </hop>
@@ -329,6 +389,87 @@ LEFT JOIN universidade.departamento d ON d.cod_depto = p.departamento</sql>
     <attributes/>
     <GUI>
       <xloc>448</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Campos (Postgres)</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>chave_natural</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>nome</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>tipo_jornada</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>formacao</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>departamento_lotacao</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>624</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Prioridade 1 (Postgres)</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>prioridade</name>
+        <nullif>1</nullif>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>800</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
@@ -1203,7 +1344,336 @@ LEFT JOIN universidade.departamento d ON d.cod_depto = p.departamento</sql>
     </GUI>
   </transform>
   <transform>
-    <name>Campos (Postgres)</name>
+    <name>Prioridade 3 (UFS)</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>prioridade</name>
+        <nullif>3</nullif>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>2384</xloc>
+      <yloc>336</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: professores</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>professores</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>chave_natural</field_name>
+        <field_path>$.mat_professor</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>cpf</field_name>
+        <field_path>$.cpf</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>departamento</field_name>
+        <field_path>$.departamento</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>tipo_jornada</field_name>
+        <field_path>$.tipo_jornada_trabalho</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>formacao</field_name>
+        <field_path>$.formacao</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>576</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: usuarios</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>usuarios</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>cpf</field_name>
+        <field_path>$.cpf</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>nome</field_name>
+        <field_path>$.nome</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>736</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: departamentos</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>departamentos</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>departamento</field_name>
+        <field_path>$.cod_depto</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>departamento_lotacao</field_name>
+        <field_path>$.nome</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>272</xloc>
+      <yloc>736</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Nome do professor (usuarios)</name>
+    <type>StreamLookup</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <from>MongoDB: usuarios</from>
+    <input_sorted>N</input_sorted>
+    <preserve_memory>Y</preserve_memory>
+    <sorted_list>N</sorted_list>
+    <integer_pair>N</integer_pair>
+    <lookup>
+      <key>
+        <name>cpf</name>
+        <field>cpf</field>
+      </key>
+      <value>
+        <name>nome</name>
+        <rename>nome</rename>
+        <default>NÃO INFORMADO</default>
+        <type>String</type>
+      </value>
+    </lookup>
+    <attributes/>
+    <GUI>
+      <xloc>272</xloc>
+      <yloc>576</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Nome do departamento</name>
+    <type>StreamLookup</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <from>MongoDB: departamentos</from>
+    <input_sorted>N</input_sorted>
+    <preserve_memory>Y</preserve_memory>
+    <sorted_list>N</sorted_list>
+    <integer_pair>N</integer_pair>
+    <lookup>
+      <key>
+        <name>departamento</name>
+        <field>departamento</field>
+      </key>
+      <value>
+        <name>departamento_lotacao</name>
+        <rename>departamento_lotacao</rename>
+        <default>NÃO INFORMADO</default>
+        <type>String</type>
+      </value>
+    </lookup>
+    <attributes/>
+    <GUI>
+      <xloc>448</xloc>
+      <yloc>576</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Padroniza (MongoDB)</name>
+    <type>StringOperations</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <in_stream_name>chave_natural</in_stream_name>
+        <out_stream_name/>
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>nome</in_stream_name>
+        <out_stream_name/>
+        <trim_type>both</trim_type>
+        <lower_upper>upper</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>departamento_lotacao</in_stream_name>
+        <out_stream_name/>
+        <trim_type>both</trim_type>
+        <lower_upper>upper</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>624</xloc>
+      <yloc>576</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Vazios viram NÃO INFORMADO (MongoDB)</name>
+    <type>IfNull</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <replaceAllByValue/>
+    <replaceAllMask/>
+    <selectFields>Y</selectFields>
+    <selectValuesType>N</selectValuesType>
+    <setEmptyStringAll>N</setEmptyStringAll>
+    <valuetypes/>
+    <fields>
+      <field>
+        <name>tipo_jornada</name>
+        <value>NÃO INFORMADO</value>
+        <mask/>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>formacao</name>
+        <value>NÃO INFORMADO</value>
+        <mask/>
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>800</xloc>
+      <yloc>576</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Campos (MongoDB)</name>
     <type>SelectValues</type>
     <description/>
     <distribute>Y</distribute>
@@ -1248,8 +1718,39 @@ LEFT JOIN universidade.departamento d ON d.cod_depto = p.departamento</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>624</xloc>
-      <yloc>96</yloc>
+      <xloc>976</xloc>
+      <yloc>576</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Prioridade 2 (MongoDB)</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>prioridade</name>
+        <nullif>2</nullif>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1152</xloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1279,10 +1780,18 @@ LEFT JOIN universidade.departamento d ON d.cod_depto = p.departamento</sql>
         <collator_strength>0</collator_strength>
         <presorted>N</presorted>
       </field>
+      <field>
+        <name>prioridade</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>2384</xloc>
+      <xloc>2560</xloc>
       <yloc>176</yloc>
     </GUI>
   </transform>
@@ -1309,7 +1818,57 @@ LEFT JOIN universidade.departamento d ON d.cod_depto = p.departamento</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>2560</xloc>
+      <xloc>2736</xloc>
+      <yloc>176</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Campos do DW</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>chave_natural</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>nome</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>tipo_jornada</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>formacao</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>departamento_lotacao</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>2912</xloc>
       <yloc>176</yloc>
     </GUI>
   </transform>
@@ -1332,7 +1891,7 @@ FROM dw.dim_professor</sql>
     <variables_active>N</variables_active>
     <attributes/>
     <GUI>
-      <xloc>2384</xloc>
+      <xloc>2736</xloc>
       <yloc>336</yloc>
     </GUI>
   </transform>
@@ -1366,7 +1925,7 @@ FROM dw.dim_professor</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>2560</xloc>
+      <xloc>2912</xloc>
       <yloc>336</yloc>
     </GUI>
   </transform>
@@ -1381,7 +1940,7 @@ FROM dw.dim_professor</sql>
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <compare>Uma linha por professor</compare>
+    <compare>Campos do DW</compare>
     <flag_field>flagfield</flag_field>
     <keys>
       <key>chave_natural</key>
@@ -1396,7 +1955,7 @@ FROM dw.dim_professor</sql>
     </values>
     <attributes/>
     <GUI>
-      <xloc>2736</xloc>
+      <xloc>3088</xloc>
       <yloc>176</yloc>
     </GUI>
   </transform>
@@ -1432,7 +1991,7 @@ FROM dw.dim_professor</sql>
     </compare>
     <attributes/>
     <GUI>
-      <xloc>2912</xloc>
+      <xloc>3264</xloc>
       <yloc>176</yloc>
     </GUI>
   </transform>
@@ -1494,7 +2053,7 @@ FROM dw.dim_professor</sql>
     </lookup>
     <attributes/>
     <GUI>
-      <xloc>3088</xloc>
+      <xloc>3440</xloc>
       <yloc>176</yloc>
     </GUI>
   </transform>

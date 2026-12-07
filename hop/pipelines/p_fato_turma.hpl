@@ -3,7 +3,7 @@
   <info>
     <name>p_fato_turma</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Carrega dw.fato_turma a partir do Postgres (turma, leciona, cursa) e das turmas 2020-2026</description>
+    <description>Carrega dw.fato_turma a partir do Postgres e do MongoDB (turma, leciona, cursa) e das turmas 2020-2026</description>
     <extended_description/>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
@@ -20,10 +20,10 @@
   </info>
   <notepads>
     <notepad>
-      <note>fato_turma: uma linha por turma e professor. Postgres: matriculados, média, aprovados (nota &gt;= 5) e reprovados (nota &lt; 5) calculados por turma e professor. UFS: turmas de 2020 a 2026, sem EXCLUIDA/CANCELADA, um docente por linha, métricas de nota vazias; turmas repetidas no mesmo semestre têm os matriculados somados. Depois as sk_ são buscadas nas dimensões; disciplina fora da graduação é descartada e professor/departamento sem correspondência vão para a sk 0 (NÃO INFORMADO).</note>
+      <note>fato_turma: uma linha por turma e professor. Postgres e MongoDB: turma + leciona + cursa (LEFT JOIN), com matriculados, média, aprovados (nota &gt;= 5) e reprovados (nota &lt; 5) calculados por turma, professor e fonte. UFS: turmas de 2020 a 2026 sem EXCLUIDA/CANCELADA, um docente por linha, notas vazias; turmas repetidas no mesmo semestre têm os matriculados somados. Depois as sk_ são buscadas nas dimensões. Se a mesma turma vem de mais de uma fonte, vale a de menor prioridade: Postgres (1), MongoDB (2), UFS (3).</note>
       <xloc>80</xloc>
       <yloc>16</yloc>
-      <width>1100</width>
+      <width>1200</width>
       <heigth>72</heigth>
       <fontname>Segoe UI</fontname>
       <fontsize>10</fontsize>
@@ -42,7 +42,7 @@
     <notepad>
       <note>Carga idempotente: o conteúdo atual do DW é lido de uma vez e comparado com os dados novos (Merge rows diff). Só linhas novas (insert) ou alteradas (update) vão para o banco, em lote. Rodar de novo não duplica nada.</note>
       <xloc>80</xloc>
-      <yloc>496</yloc>
+      <yloc>736</yloc>
       <width>760</width>
       <heigth>40</heigth>
       <fontname>Segoe UI</fontname>
@@ -63,16 +63,66 @@
   <order>
     <hop>
       <from>Postgres: turma + leciona + cursa</from>
+      <to>Fonte POSTGRES</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Fonte POSTGRES</from>
+      <to>Marca matriculado, aprovado e reprovado</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: leciona</from>
+      <to>Dados da turma</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: turmas</from>
+      <to>Dados da turma</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Dados da turma</from>
+      <to>Ordena por turma (leciona)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: cursa</from>
+      <to>Ordena por turma (cursa)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Ordena por turma (leciona)</from>
+      <to>Leciona + cursa (LEFT JOIN)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Ordena por turma (cursa)</from>
+      <to>Leciona + cursa (LEFT JOIN)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Leciona + cursa (LEFT JOIN)</from>
+      <to>Campos (MongoDB)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Campos (MongoDB)</from>
+      <to>Fonte MONGODB</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Fonte MONGODB</from>
       <to>Marca matriculado, aprovado e reprovado</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>Marca matriculado, aprovado e reprovado</from>
-      <to>Métricas por turma e professor</to>
+      <to>Métricas por turma, professor e fonte</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Métricas por turma e professor</from>
+      <from>Métricas por turma, professor e fonte</from>
       <to>Média com 2 casas</to>
       <enabled>Y</enabled>
     </hop>
@@ -88,16 +138,11 @@
     </hop>
     <hop>
       <from>Formato da UFS: TURMA 01</from>
-      <to>Fonte POSTGRES</to>
+      <to>Campos (Postgres e MongoDB)</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Fonte POSTGRES</from>
-      <to>Campos (Postgres)</to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>Campos (Postgres)</from>
+      <from>Campos (Postgres e MongoDB)</from>
       <to>Busca sk_disciplina</to>
       <enabled>Y</enabled>
     </hop>
@@ -173,17 +218,27 @@
     </hop>
     <hop>
       <from>Sem correspondência: sk 0 (NÃO INFORMADO)</from>
-      <to>Campos da fato</to>
+      <to>Prioridade da fonte</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Campos da fato</from>
+      <from>Prioridade da fonte</from>
+      <to>Campos da fato + prioridade</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Campos da fato + prioridade</from>
       <to>Ordena pela chave da fato</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>Ordena pela chave da fato</from>
       <to>Uma linha por chave</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Uma linha por chave</from>
+      <to>Campos da fato</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
@@ -197,7 +252,7 @@
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Uma linha por chave</from>
+      <from>Campos da fato</from>
       <to>Compara com o DW</to>
       <enabled>Y</enabled>
     </hop>
@@ -239,6 +294,417 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </GUI>
   </transform>
   <transform>
+    <name>Fonte POSTGRES</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>fonte_origem</name>
+        <nullif>POSTGRES</nullif>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>String</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>272</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: leciona</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>leciona</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>id_turma</field_name>
+        <field_path>$.id_turma</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>chave_natural</field_name>
+        <field_path>$.mat_professor</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>256</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: turmas</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>turmas</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>id_turma</field_name>
+        <field_path>$.id_turma</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>codigo</field_name>
+        <field_path>$.cod_disc</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>numero</field_name>
+        <field_path>$.numero</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>ano</field_name>
+        <field_path>$.ano</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>periodo</field_name>
+        <field_path>$.semestre</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>416</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Dados da turma</name>
+    <type>StreamLookup</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <from>MongoDB: turmas</from>
+    <input_sorted>N</input_sorted>
+    <preserve_memory>Y</preserve_memory>
+    <sorted_list>N</sorted_list>
+    <integer_pair>N</integer_pair>
+    <lookup>
+      <key>
+        <name>id_turma</name>
+        <field>id_turma</field>
+      </key>
+      <value>
+        <name>codigo</name>
+        <rename>codigo</rename>
+        <default/>
+        <type>String</type>
+      </value>
+      <value>
+        <name>numero</name>
+        <rename>numero</rename>
+        <default/>
+        <type>Integer</type>
+      </value>
+      <value>
+        <name>ano</name>
+        <rename>ano</rename>
+        <default/>
+        <type>Integer</type>
+      </value>
+      <value>
+        <name>periodo</name>
+        <rename>periodo</rename>
+        <default/>
+        <type>Integer</type>
+      </value>
+    </lookup>
+    <attributes/>
+    <GUI>
+      <xloc>272</xloc>
+      <yloc>256</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Ordena por turma (leciona)</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field>
+        <name>id_turma</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>448</xloc>
+      <yloc>256</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: cursa</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>cursa</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>id_turma</field_name>
+        <field_path>$.id_turma</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>mat_estudante</field_name>
+        <field_path>$.mat_estudante</field_path>
+        <field_type>String</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>nota</field_name>
+        <field_path>$.nota</field_path>
+        <field_type>Number</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>272</xloc>
+      <yloc>416</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Ordena por turma (cursa)</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field>
+        <name>id_turma</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>448</xloc>
+      <yloc>416</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Leciona + cursa (LEFT JOIN)</name>
+    <type>MergeJoin</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <join_type>LEFT OUTER</join_type>
+    <keys_1>
+      <key>id_turma</key>
+    </keys_1>
+    <keys_2>
+      <key>id_turma</key>
+    </keys_2>
+    <transform1>Ordena por turma (leciona)</transform1>
+    <transform2>Ordena por turma (cursa)</transform2>
+    <attributes/>
+    <GUI>
+      <xloc>624</xloc>
+      <yloc>256</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Campos (MongoDB)</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>codigo</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>numero</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>ano</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>periodo</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>chave_natural</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>mat_estudante</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>nota</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>800</xloc>
+      <yloc>256</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Fonte MONGODB</name>
+    <type>Constant</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>fonte_origem</name>
+        <nullif>MONGODB</nullif>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <type>String</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>976</xloc>
+      <yloc>256</yloc>
+    </GUI>
+  </transform>
+  <transform>
     <name>Marca matriculado, aprovado e reprovado</name>
     <type>Formula</type>
     <description/>
@@ -277,12 +743,12 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </formulas>
     <attributes/>
     <GUI>
-      <xloc>272</xloc>
+      <xloc>1152</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
   <transform>
-    <name>Métricas por turma e professor</name>
+    <name>Métricas por turma, professor e fonte</name>
     <type>MemoryGroupBy</type>
     <description/>
     <distribute>Y</distribute>
@@ -331,10 +797,13 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
       <field>
         <name>chave_natural</name>
       </field>
+      <field>
+        <name>fonte_origem</name>
+      </field>
     </group>
     <attributes/>
     <GUI>
-      <xloc>448</xloc>
+      <xloc>1328</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
@@ -372,7 +841,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </calculation>
     <attributes/>
     <GUI>
-      <xloc>624</xloc>
+      <xloc>1504</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
@@ -442,6 +911,12 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
         <length>-2</length>
         <precision>-2</precision>
       </field>
+      <field>
+        <name>fonte_origem</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
       <select_unspecified>N</select_unspecified>
       <meta>
         <name>codigo_turma</name>
@@ -497,7 +972,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>800</xloc>
+      <xloc>1680</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
@@ -524,38 +999,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </formulas>
     <attributes/>
     <GUI>
-      <xloc>976</xloc>
-      <yloc>96</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>Fonte POSTGRES</name>
-    <type>Constant</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <fields>
-      <field>
-        <currency/>
-        <decimal/>
-        <format/>
-        <group/>
-        <length>-1</length>
-        <name>fonte_origem</name>
-        <nullif>POSTGRES</nullif>
-        <precision>-1</precision>
-        <set_empty_string>N</set_empty_string>
-        <type>String</type>
-      </field>
-    </fields>
-    <attributes/>
-    <GUI>
-      <xloc>1152</xloc>
+      <xloc>1856</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
@@ -590,7 +1034,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>80</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -820,7 +1264,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>272</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -856,7 +1300,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>448</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -880,7 +1324,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>624</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -938,7 +1382,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>800</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -969,7 +1413,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>976</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1011,7 +1455,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>1152</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1078,11 +1522,11 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>1328</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
-    <name>Campos (Postgres)</name>
+    <name>Campos (Postgres e MongoDB)</name>
     <type>SelectValues</type>
     <description/>
     <distribute>Y</distribute>
@@ -1157,7 +1601,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>1328</xloc>
+      <xloc>2032</xloc>
       <yloc>96</yloc>
     </GUI>
   </transform>
@@ -1238,7 +1682,7 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     <attributes/>
     <GUI>
       <xloc>1504</xloc>
-      <yloc>256</yloc>
+      <yloc>576</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1285,8 +1729,8 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </lookup>
     <attributes/>
     <GUI>
-      <xloc>1680</xloc>
-      <yloc>176</yloc>
+      <xloc>2208</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1312,8 +1756,8 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </compare>
     <attributes/>
     <GUI>
-      <xloc>1856</xloc>
-      <yloc>176</yloc>
+      <xloc>2384</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1353,8 +1797,8 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </lookup>
     <attributes/>
     <GUI>
-      <xloc>2032</xloc>
-      <yloc>176</yloc>
+      <xloc>2560</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1394,8 +1838,8 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </lookup>
     <attributes/>
     <GUI>
-      <xloc>2208</xloc>
-      <yloc>176</yloc>
+      <xloc>2736</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1441,8 +1885,8 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </lookup>
     <attributes/>
     <GUI>
-      <xloc>2384</xloc>
-      <yloc>176</yloc>
+      <xloc>2912</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1478,8 +1922,233 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>2560</xloc>
-      <yloc>176</yloc>
+      <xloc>3088</xloc>
+      <yloc>336</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Prioridade da fonte</name>
+    <type>ValueMapper</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <field_to_use>fonte_origem</field_to_use>
+    <target_field>prioridade</target_field>
+    <non_match_default/>
+    <fields>
+      <field>
+        <source_value>POSTGRES</source_value>
+        <target_value>1</target_value>
+      </field>
+      <field>
+        <source_value>MONGODB</source_value>
+        <target_value>2</target_value>
+      </field>
+      <field>
+        <source_value>UFS</source_value>
+        <target_value>3</target_value>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>3264</xloc>
+      <yloc>336</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Campos da fato + prioridade</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>sk_semestre</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>sk_disciplina</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>codigo_turma</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>sk_professor</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>sk_departamento</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>fonte_origem</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>num_discentes_matriculados</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>media_notas</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>num_aprovados</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>num_reprovados</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>prioridade</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>3440</xloc>
+      <yloc>336</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Ordena pela chave da fato</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field>
+        <name>sk_semestre</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>sk_disciplina</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>codigo_turma</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>sk_professor</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>prioridade</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>3616</xloc>
+      <yloc>336</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Uma linha por chave</name>
+    <type>Unique</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <count_rows>N</count_rows>
+    <count_field/>
+    <reject_duplicate_row>N</reject_duplicate_row>
+    <error_description/>
+    <fields>
+      <field>
+        <name>sk_semestre</name>
+        <case_insensitive>N</case_insensitive>
+      </field>
+      <field>
+        <name>sk_disciplina</name>
+        <case_insensitive>N</case_insensitive>
+      </field>
+      <field>
+        <name>codigo_turma</name>
+        <case_insensitive>N</case_insensitive>
+      </field>
+      <field>
+        <name>sk_professor</name>
+        <case_insensitive>N</case_insensitive>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>3792</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1558,105 +2227,8 @@ LEFT JOIN universidade.cursa c ON c.id_turma = t.id_turma</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>2736</xloc>
-      <yloc>176</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>Ordena pela chave da fato</name>
-    <type>SortRows</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <directory>${java.io.tmpdir}</directory>
-    <prefix>out</prefix>
-    <sort_size>1000000</sort_size>
-    <free_memory/>
-    <compress>N</compress>
-    <compress_variable/>
-    <unique_rows>N</unique_rows>
-    <fields>
-      <field>
-        <name>sk_semestre</name>
-        <ascending>Y</ascending>
-        <case_sensitive>Y</case_sensitive>
-        <collator_enabled>N</collator_enabled>
-        <collator_strength>0</collator_strength>
-        <presorted>N</presorted>
-      </field>
-      <field>
-        <name>sk_disciplina</name>
-        <ascending>Y</ascending>
-        <case_sensitive>Y</case_sensitive>
-        <collator_enabled>N</collator_enabled>
-        <collator_strength>0</collator_strength>
-        <presorted>N</presorted>
-      </field>
-      <field>
-        <name>codigo_turma</name>
-        <ascending>Y</ascending>
-        <case_sensitive>Y</case_sensitive>
-        <collator_enabled>N</collator_enabled>
-        <collator_strength>0</collator_strength>
-        <presorted>N</presorted>
-      </field>
-      <field>
-        <name>sk_professor</name>
-        <ascending>Y</ascending>
-        <case_sensitive>Y</case_sensitive>
-        <collator_enabled>N</collator_enabled>
-        <collator_strength>0</collator_strength>
-        <presorted>N</presorted>
-      </field>
-    </fields>
-    <attributes/>
-    <GUI>
-      <xloc>2912</xloc>
-      <yloc>176</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>Uma linha por chave</name>
-    <type>Unique</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <count_rows>N</count_rows>
-    <count_field/>
-    <reject_duplicate_row>N</reject_duplicate_row>
-    <error_description/>
-    <fields>
-      <field>
-        <name>sk_semestre</name>
-        <case_insensitive>N</case_insensitive>
-      </field>
-      <field>
-        <name>sk_disciplina</name>
-        <case_insensitive>N</case_insensitive>
-      </field>
-      <field>
-        <name>codigo_turma</name>
-        <case_insensitive>N</case_insensitive>
-      </field>
-      <field>
-        <name>sk_professor</name>
-        <case_insensitive>N</case_insensitive>
-      </field>
-    </fields>
-    <attributes/>
-    <GUI>
-      <xloc>3088</xloc>
-      <yloc>176</yloc>
+      <xloc>3968</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1680,8 +2252,8 @@ FROM dw.fato_turma</sql>
     <variables_active>N</variables_active>
     <attributes/>
     <GUI>
-      <xloc>2912</xloc>
-      <yloc>336</yloc>
+      <xloc>3792</xloc>
+      <yloc>496</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1738,8 +2310,8 @@ FROM dw.fato_turma</sql>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>3088</xloc>
-      <yloc>336</yloc>
+      <xloc>3968</xloc>
+      <yloc>496</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1753,7 +2325,7 @@ FROM dw.fato_turma</sql>
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <compare>Uma linha por chave</compare>
+    <compare>Campos da fato</compare>
     <flag_field>flagfield</flag_field>
     <keys>
       <key>sk_semestre</key>
@@ -1773,8 +2345,8 @@ FROM dw.fato_turma</sql>
     </values>
     <attributes/>
     <GUI>
-      <xloc>3264</xloc>
-      <yloc>176</yloc>
+      <xloc>4144</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1809,8 +2381,8 @@ FROM dw.fato_turma</sql>
     </compare>
     <attributes/>
     <GUI>
-      <xloc>3440</xloc>
-      <yloc>176</yloc>
+      <xloc>4320</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1914,8 +2486,8 @@ FROM dw.fato_turma</sql>
     </lookup>
     <attributes/>
     <GUI>
-      <xloc>3616</xloc>
-      <yloc>176</yloc>
+      <xloc>4496</xloc>
+      <yloc>336</yloc>
     </GUI>
   </transform>
   <transform_error_handling/>

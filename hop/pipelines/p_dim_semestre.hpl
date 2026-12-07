@@ -3,7 +3,7 @@
   <info>
     <name>p_dim_semestre</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Carrega dw.dim_semestre a partir do Postgres (Parte 1) e das turmas 2020-2026</description>
+    <description>Carrega dw.dim_semestre a partir do Postgres (Parte 1), do MongoDB (Parte 2) e das turmas 2020-2026</description>
     <extended_description/>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
@@ -20,10 +20,10 @@
   </info>
   <notepads>
     <notepad>
-      <note>dim_semestre: chave natural = (ano, período). Período 1 e 2 = semestres regulares, 0 = turmas anuais, 3 e 4 = férias. Rótulo no formato 2024.1.</note>
+      <note>dim_semestre: chave natural = (ano, período). Postgres, MongoDB e turmas da UFS são unidos. Período 1 e 2 = semestres regulares, 0 = turmas anuais, 3 e 4 = férias. Rótulo no formato 2024.1.</note>
       <xloc>80</xloc>
       <yloc>16</yloc>
-      <width>760</width>
+      <width>900</width>
       <heigth>40</heigth>
       <fontname>Segoe UI</fontname>
       <fontsize>10</fontsize>
@@ -42,7 +42,7 @@
     <notepad>
       <note>Carga idempotente: o conteúdo atual do DW é lido de uma vez e comparado com os dados novos (Merge rows diff). Só linhas novas (insert) ou alteradas (update) vão para o banco, em lote. Rodar de novo não duplica nada.</note>
       <xloc>80</xloc>
-      <yloc>496</yloc>
+      <yloc>576</yloc>
       <width>760</width>
       <heigth>40</heigth>
       <fontname>Segoe UI</fontname>
@@ -83,6 +83,11 @@
     </hop>
     <hop>
       <from>Seleciona ano e período</from>
+      <to>Ordena por ano e período</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>MongoDB: semestres</from>
       <to>Ordena por ano e período</to>
       <enabled>Y</enabled>
     </hop>
@@ -505,6 +510,45 @@ FROM universidade.semestre</sql>
     <GUI>
       <xloc>448</xloc>
       <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>MongoDB: semestres</name>
+    <type>MongoDbInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mongo_nosql</connection>
+    <collection>semestres</collection>
+    <json_field_name>json</json_field_name>
+    <fields_name/>
+    <json_query/>
+    <query_is_pipeline>N</query_is_pipeline>
+    <output_json>N</output_json>
+    <execute_for_each_row>N</execute_for_each_row>
+    <mongo_fields>
+      <mongo_field>
+        <field_name>ano</field_name>
+        <field_path>$.ano</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+      <mongo_field>
+        <field_name>periodo</field_name>
+        <field_path>$.semestre</field_path>
+        <field_type>Integer</field_type>
+        <indexed_vals/>
+      </mongo_field>
+    </mongo_fields>
+    <attributes/>
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>416</yloc>
     </GUI>
   </transform>
   <transform>
