@@ -82,14 +82,18 @@ Para atender rigorosamente a esse requisito, implementamos uma **estratégia em 
    - Validada previamente no Repositório antes do envio.
 
 2. **Restrição de Not Null e Domínio:**
-   - **No Código:** Pydantic valida atributos obrigatórios e restrições de domínio (ex: `Literal["Ativo", "Trancado", "Formado", "Evadido"]`).
+   - **No Código:** Pydantic valida atributos obrigatórios e restrições de domínio (ex: `Literal["Ativo", "Cancelada", "Formando", "Graduado"]`, os mesmos valores do enum do Postgres).
    - **No Banco:** MongoDB JSON Schema Validator (`$jsonSchema`) configurado com cláusulas `required: [...]` e validações de regex/enum em `nosql/mongo_schema_validators.py`.
 
 3. **Restrição de Integridade Referencial (Foreign Keys):**
    - Como o MongoDB não faz joins automáticos para validar FKs, a `NoSQLService` intercepta as operações:
-     - Antes de cadastrar um **Estudante**, verifica obrigatoriamente se o `usuario_id` existe na coleção `usuarios`.
+     - Antes de cadastrar um **Estudante**, verifica obrigatoriamente se o `usuario_cpf` existe na coleção `usuarios`.
      - Antes de cadastrar um **Vínculo**, verifica obrigatoriamente se o `estudante_matricula` existe e se o `curso_codigo` existe.
-     - Antes de remover um **Usuário** ou **Curso**, verifica se existem registros dependentes, lançando `NoSQLIntegrityError` (comportamento análogo ao `RESTRICT` de SQL).
+     - Antes de remover um **Usuário**, **Estudante** ou **Curso**, verifica se existem registros dependentes, lançando `NoSQLIntegrityError` (comportamento análogo ao `RESTRICT` de SQL).
+     - Para as demais coleções, o `ReferentialIntegrity` (`src/services/nosql_integrity.py`) lê o registro `foreign_keys.py` e aplica a regra de `ON DELETE` de cada FK (`RESTRICT`, `CASCADE` ou `SET NULL`), planejando a remoção inteira antes de executar.
+
+#### 2.2.1. Mapeamento das 16 tabelas
+Todas as tabelas do script `universidade` são coleções do MongoDB (`usuarios`, `cursos`, `estudantes`, `vinculos`, `departamentos`, `professores`, `disciplinas`, `semestres`, `turmas`, `leciona`, `cursa`, `projetos`, `planos`, `salas`, `horarios`, `alocacoes`). Só os atributos multivalorados de `usuario` (`email[]`, `telefone[]`) são embutidos; as relações N:N (`leciona`, `cursa`, `plano`, `alocacao`) ficam em coleções próprias, referenciadas pela chave natural. A tabela completa (campos, chaves, índices, FKs com `ON DELETE`, diferenças em relação ao relacional) está em [MAPEAMENTO_NOSQL.md](MAPEAMENTO_NOSQL.md), e a pesquisa de SGBDs NoSQL em [PESQUISA_NOSQL.md](PESQUISA_NOSQL.md).
 
 ---
 

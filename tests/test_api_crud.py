@@ -79,7 +79,22 @@ class TestApiCrud(unittest.TestCase):
     def test_nosql_crud_and_friendly_integrity_domain_errors(self) -> None:
         seed_res = self.client.post("/api/nosql/seed")
         self.assertEqual(seed_res.status_code, 200)
-        self.assertEqual(seed_res.json()["usuarios"], 2)
+        seeded = seed_res.json()
+        self.assertEqual(seeded["usuarios"], 28)  # 15 professores + 13 estudantes do script
+        self.assertEqual(seeded["turmas"], 27)
+        self.assertEqual(seeded["cursa"], 77)
+
+        # A carga é idempotente: repetir não duplica nada
+        again = self.client.post("/api/nosql/seed").json()
+        self.assertEqual(sum(again.values()), 0)
+
+        # As 16 coleções ficam visíveis (contagem e leitura das 12 do catálogo)
+        counts = self.client.get("/api/nosql/colecoes").json()
+        self.assertEqual(len(counts), 16)
+        self.assertEqual(counts["professores"], 15)
+        profs = self.client.get("/api/nosql/colecoes/professores").json()
+        self.assertEqual(profs[0]["mat_professor"], "P100")
+        self.assertEqual(self.client.get("/api/nosql/colecoes/inexistente").status_code, 404)
 
         # Erro de integridade referencial (FK inexistente)
         fk_err = self.client.post(
@@ -101,7 +116,7 @@ class TestApiCrud(unittest.TestCase):
             json={
                 "id_vinculo": "V-INV",
                 "estudante_matricula": "E101",
-                "curso_codigo": "CC-VESP",
+                "curso_codigo": "1",
                 "status": "Invalido",
             },
         )

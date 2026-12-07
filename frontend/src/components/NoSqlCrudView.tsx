@@ -141,8 +141,8 @@ export function NoSqlCrudView() {
       await loadAll();
       setNotice({
         kind: "success",
-        title: "Coleções populadas para demonstração",
-        message: `Inseridos: ${counts.usuarios} usuário(s), ${counts.cursos} curso(s), ${counts.estudantes} estudante(s), ${counts.vinculos} vínculo(s).`,
+        title: "Script original carregado nas 16 coleções",
+        message: `Inseridos: ${Object.values(counts).reduce((total, n) => total + n, 0)} documento(s) (${counts.usuarios} usuário(s), ${counts.estudantes} estudante(s), ${counts.cursos} curso(s), ${counts.vinculos} vínculo(s) e as demais coleções). Linhas que já existiam foram preservadas.`,
         timestamp: nowTime(),
       });
     } catch (err) {
@@ -507,7 +507,7 @@ export function NoSqlCrudView() {
               disabled={submitting}
             >
               <Database size={14} />
-              Popular Dados Exemplo
+              Carregar script original
             </button>
             <button
               type="button"
@@ -1087,7 +1087,7 @@ export function NoSqlCrudView() {
                 <label className="form-field">
                   <span className="form-label">Status * (Domínio Estrito)</span>
                   <select className="form-select" value={vStatus} onChange={(e) => setVStatus(e.target.value)}>
-                    {(constraints?.domains.status_vinculo ?? ["Ativo", "Trancado", "Formado", "Evadido"]).map((s) => (
+                    {(constraints?.domains.status_vinculo ?? ["Ativo", "Cancelada", "Formando", "Graduado"]).map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
@@ -1152,7 +1152,7 @@ export function NoSqlCrudView() {
                             className={`badge ${
                               v.status === "Ativo"
                                 ? "badge-green"
-                                : v.status === "Evadido"
+                                : v.status === "Cancelada"
                                   ? "badge-rose"
                                   : "badge-amber"
                             }`}

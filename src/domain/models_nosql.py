@@ -10,12 +10,13 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_valida
 
 from src.domain.models_sql import CpfStr, StrListOrNone, _clean_non_empty_str
 
-StatusVinculo = Literal["Ativo", "Trancado", "Formado", "Evadido"]
+# Mesmos valores do enum universidade.status_estudante do Postgres (domínio idêntico nas duas fontes).
+StatusVinculo = Literal["Ativo", "Cancelada", "Formando", "Graduado"]
 TipoGrauNoSQL = Literal["Bacharelado", "Licenciatura Plena"]
 TipoTurnoNoSQL = Literal["Matutino", "Vespertino", "Noturno", "Turno Indefinido"]
 TipoNivelNoSQL = Literal["Graduação", "Mestrado", "Doutorado", "Lato"]
 
-STATUS_VINCULO_VALUES: tuple[str, ...] = ("Ativo", "Trancado", "Formado", "Evadido")
+STATUS_VINCULO_VALUES: tuple[str, ...] = ("Ativo", "Cancelada", "Formando", "Graduado")
 GRAU_VALUES: tuple[str, ...] = ("Bacharelado", "Licenciatura Plena")
 TURNO_VALUES: tuple[str, ...] = ("Matutino", "Vespertino", "Noturno", "Turno Indefinido")
 NIVEL_VALUES: tuple[str, ...] = ("Graduação", "Mestrado", "Doutorado", "Lato")
