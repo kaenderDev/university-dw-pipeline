@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Database, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { Database, Loader2, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { nosqlApi, toFeedbackNotice } from "../services/crudApi";
 import type {
   CursoNoSQL,
@@ -134,8 +134,15 @@ export function NoSqlCrudView() {
     pushLog(operation, entity, summary);
   };
 
+  // Aviso para operações demoradas (cada documento é validado em 3 camadas no Mongo da AWS)
+  const [operacaoLonga, setOperacaoLonga] = useState<string | null>(null);
+
   const handleSeedSample = async () => {
     setSubmitting(true);
+    setNotice(null);
+    setOperacaoLonga(
+      "Carregando o script original nas 16 coleções… cada documento passa pelas 3 camadas de validação, então leva cerca de 2 minutos."
+    );
     try {
       const counts = await nosqlApi.seedSample();
       await loadAll();
@@ -148,6 +155,7 @@ export function NoSqlCrudView() {
     } catch (err) {
       setNotice(toFeedbackNotice(err));
     } finally {
+      setOperacaoLonga(null);
       setSubmitting(false);
     }
   };
@@ -168,6 +176,8 @@ export function NoSqlCrudView() {
     }
     setConfirmarApagar(false);
     setSubmitting(true);
+    setNotice(null);
+    setOperacaoLonga("Apagando os documentos das 16 coleções do MongoDB…");
     try {
       const counts = await nosqlApi.clearAll();
       await loadAll();
@@ -182,6 +192,7 @@ export function NoSqlCrudView() {
     } catch (err) {
       setNotice(toFeedbackNotice(err));
     } finally {
+      setOperacaoLonga(null);
       setSubmitting(false);
     }
   };
@@ -516,6 +527,13 @@ export function NoSqlCrudView() {
   return (
     <div>
       <AlertBanner notice={notice} onDismiss={() => setNotice(null)} />
+
+      {operacaoLonga && (
+        <div className="alert-box integrity" role="status" style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          <Loader2 size={18} className="spin" />
+          <span>{operacaoLonga}</span>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: "1rem" }}>
         <div className="card-header">
