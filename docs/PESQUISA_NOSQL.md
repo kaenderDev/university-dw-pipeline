@@ -1,7 +1,5 @@
 # Pesquisa e estudo de SGBDs NoSQL (Parte 2 · Projeto Lógico)
 
-Pesquisa pedida no enunciado: levantar SGBDs NoSQL e suas representações, escolher o que será
-usado e estudar métodos de mapeamento do modelo relacional (ou conceitual) para o modelo escolhido.
 O resultado do mapeamento está em [`MAPEAMENTO_NOSQL.md`](MAPEAMENTO_NOSQL.md).
 
 ## 1. Famílias de bancos NoSQL
@@ -35,9 +33,6 @@ Postgres e os CSVs, além de receber CRUD por uma aplicação.
 | Disponível como serviço na AWS e exigido no enunciado | DynamoDB/ElastiCache | **sim** | Keyspaces | Neptune |
 
 ## 3. SGBD escolhido: MongoDB
-
-O enunciado define o **MongoDB hospedado na AWS** para a Parte 2, e a pesquisa acima confirma a
-escolha para este esquema:
 
 * o modelo de **documento** representa cada linha de tabela como um documento com campos tipados,
   e os atributos multivalorados viram arrays, sem tabela auxiliar;
