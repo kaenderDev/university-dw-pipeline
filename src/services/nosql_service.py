@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from src.domain.models_nosql import (
@@ -21,6 +20,13 @@ from src.domain.models_nosql import (
 )
 from src.domain.models_sql import normalize_cpf
 from src.infrastructure.mongo_connection import MongoConnection
+from src.services.nosql_errors import (
+    NoSQLDomainError,
+    NoSQLIntegrityError,
+    NoSQLNotFoundError,
+    NoSQLServiceError,  # noqa: F401 (reexportada: a API importa daqui)
+)
+from src.services.nosql_integrity import ReferentialIntegrity
 from src.repositories.nosql import (
     CursoNoSQLRepository,
     EstudanteNoSQLRepository,
@@ -31,35 +37,6 @@ from src.repositories.nosql import (
     ensure_collections_and_indexes,
     get_constraints_summary,
 )
-
-
-class NoSQLServiceError(Exception):
-    """Exceção base da camada de serviço NoSQL."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        field: str | None = None,
-        constraint: str | None = None,
-        suggestion: str | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.field = field
-        self.constraint = constraint
-        self.suggestion = suggestion
-
-
-class NoSQLNotFoundError(NoSQLServiceError):
-    """Lançada quando o documento solicitado ou referenciado não existe."""
-
-
-class NoSQLIntegrityError(NoSQLServiceError):
-    """Lançada em violações de chave única, FK cruzada ou ON DELETE RESTRICT."""
-
-
-class NoSQLDomainError(NoSQLServiceError):
-    """Lançada em violações de domínio, not null ou $jsonSchema."""
 
 
 class NoSQLService:
@@ -79,6 +56,7 @@ class NoSQLService:
         self.curso_repo = curso_repo or CursoNoSQLRepository(connection)
         self.estudante_repo = estudante_repo or EstudanteNoSQLRepository(connection)
         self.vinculo_repo = vinculo_repo or VinculoNoSQLRepository(connection)
+        self.integrity = ReferentialIntegrity(connection)
         self.ensure_constraints()
 
     def ensure_constraints(self) -> None:
@@ -203,9 +181,11 @@ class NoSQLService:
                 constraint="ON DELETE RESTRICT (estudantes.usuario_cpf -> usuarios.cpf)",
                 suggestion=f"Remova antes o estudante '{dependent.matricula}' ou desvincule seu CPF.",
             )
-        deleted = self.usuario_repo.delete(normalized)
-        assert deleted is not None
-        return deleted
+        existing = self.usuario_repo.get_by_key(normalized)
+        assert existing is not None
+        # professores.cpf -> usuarios.cpf (SET NULL): zera o CPF dos professores ligados a ele
+        self.integrity.delete("usuarios", {"cpf": normalized})
+        return existing
 
     # -------------------------------------------------------------------------
     # Cursos
@@ -259,9 +239,10 @@ class NoSQLService:
                 constraint="ON DELETE RESTRICT (vinculos.curso_codigo -> cursos.codigo)",
                 suggestion=f"Remova antes o vínculo '{dependent.id_vinculo}' antes de excluir este curso.",
             )
-        deleted = self.curso_repo.delete(codigo)
-        assert deleted is not None
-        return deleted
+        existing = self.curso_repo.get_by_key(codigo)
+        assert existing is not None
+        self.integrity.delete("cursos", {"codigo": codigo})
+        return existing
 
     # -------------------------------------------------------------------------
     # Estudantes
@@ -339,9 +320,11 @@ class NoSQLService:
                 constraint="ON DELETE RESTRICT (vinculos.estudante_matricula -> estudantes.matricula)",
                 suggestion=f"Remova antes o vínculo '{dependent.id_vinculo}' para excluir este estudante.",
             )
-        deleted = self.estudante_repo.delete(matricula)
-        assert deleted is not None
-        return deleted
+        existing = self.estudante_repo.get_by_key(matricula)
+        assert existing is not None
+        # cursa.mat_estudante (CASCADE) e planos.mat_estudante (RESTRICT) vêm das coleções do catálogo
+        self.integrity.delete("estudantes", {"matricula": matricula})
+        return existing
 
     # -------------------------------------------------------------------------
     # Vínculos
@@ -445,92 +428,12 @@ class NoSQLService:
         return deleted
 
     def seed_sample_data(self) -> dict[str, int]:
-        """Popula registros de exemplo de forma idempotente caso as coleções estejam vazias."""
-        created = {"usuarios": 0, "cursos": 0, "estudantes": 0, "vinculos": 0}
-        sample_usuarios = [
-            UsuarioNoSQLCreate(
-                cpf="22222222201",
-                nome="Ada Lovelace",
-                data_nascimento=date(1995, 12, 10),
-                email=["ada@ufs.br"],
-                telefone=["79999990001"],
-                login="ada.lovelace",
-            ),
-            UsuarioNoSQLCreate(
-                cpf="22222222202",
-                nome="Alan Turing",
-                data_nascimento=date(1996, 6, 23),
-                email=["alan@ufs.br"],
-                telefone=["79999990002"],
-                login="alan.turing",
-            ),
-        ]
-        for user in sample_usuarios:
-            if self.usuario_repo.get_by_key(user.cpf) is None:
-                self.create_usuario(user)
-                created["usuarios"] += 1
+        """Carrega no MongoDB as linhas do script original ``universidade`` (idempotente).
 
-        sample_cursos = [
-            CursoNoSQLCreate(
-                codigo="CC-VESP",
-                nome="Ciência da Computação",
-                grau="Bacharelado",
-                turno="Vespertino",
-                campus="São Cristóvão",
-                nivel="Graduação",
-            ),
-            CursoNoSQLCreate(
-                codigo="SI-NOT",
-                nome="Sistemas de Informação",
-                grau="Bacharelado",
-                turno="Noturno",
-                campus="São Cristóvão",
-                nivel="Graduação",
-            ),
-        ]
-        for curso in sample_cursos:
-            if self.curso_repo.get_by_key(curso.codigo) is None:
-                self.create_curso(curso)
-                created["cursos"] += 1
+        Retorna quantos documentos foram inseridos em cada uma das 16 coleções. Quem já existe
+        pela chave de negócio é pulado, então repetir a chamada não duplica nada.
+        """
+        from src.services.script_loader import ScriptLoader  # import tardio: evita ciclo
 
-        sample_estudantes = [
-            EstudanteNoSQLCreate(
-                matricula="E101",
-                usuario_cpf="22222222201",
-                mc=9.1,
-                ano_ingresso=2022,
-            ),
-            EstudanteNoSQLCreate(
-                matricula="E102",
-                usuario_cpf="22222222202",
-                mc=8.4,
-                ano_ingresso=2023,
-            ),
-        ]
-        for est in sample_estudantes:
-            if self.estudante_repo.get_by_key(est.matricula) is None:
-                self.create_estudante(est)
-                created["estudantes"] += 1
-
-        sample_vinculos = [
-            VinculoNoSQLCreate(
-                id_vinculo="V-E101-CC",
-                estudante_matricula="E101",
-                curso_codigo="CC-VESP",
-                data_entrada=date(2022, 3, 1),
-                status="Ativo",
-            ),
-            VinculoNoSQLCreate(
-                id_vinculo="V-E102-SI",
-                estudante_matricula="E102",
-                curso_codigo="SI-NOT",
-                data_entrada=date(2023, 3, 1),
-                status="Ativo",
-            ),
-        ]
-        for vinc in sample_vinculos:
-            if self.vinculo_repo.get_by_key(vinc.id_vinculo) is None:
-                self.create_vinculo(vinc)
-                created["vinculos"] += 1
-
-        return created
+        report = ScriptLoader(self.connection, nosql_service=self).load_file()
+        return dict(report.inseridos)

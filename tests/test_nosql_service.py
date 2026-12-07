@@ -85,9 +85,9 @@ class TestNoSQLService(unittest.TestCase):
         # Atualiza vínculo e remove em ordem topológica inversa
         updated = self.service.update_vinculo(
             "V-501",
-            VinculoNoSQLUpdate(status="Formado", data_saida=date(2026, 6, 30)),
+            VinculoNoSQLUpdate(status="Graduado", data_saida=date(2026, 6, 30)),
         )
-        self.assertEqual(updated.status, "Formado")
+        self.assertEqual(updated.status, "Graduado")
 
         self.service.delete_vinculo("V-501")
         self.service.delete_estudante("E501")
@@ -122,11 +122,12 @@ class TestNoSQLService(unittest.TestCase):
                 status="Suspenso",  # type: ignore[arg-type]
             )
 
-        # Data de saída anterior à entrada durante update parcial
+        # Data de saída anterior à entrada durante update parcial (vínculo 3 = E103 no curso 1)
         self.service.seed_sample_data()
+        self.service.update_vinculo("3", VinculoNoSQLUpdate(data_entrada=date(2022, 3, 1)))
         with self.assertRaises(NoSQLDomainError):
             self.service.update_vinculo(
-                "V-E101-CC",
+                "3",
                 VinculoNoSQLUpdate(data_saida=date(2020, 1, 1)),
             )
 

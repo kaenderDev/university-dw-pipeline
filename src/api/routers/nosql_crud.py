@@ -25,6 +25,8 @@ from src.domain.models_nosql import (
     VinculoNoSQLCreate,
     VinculoNoSQLUpdate,
 )
+from src.domain.models_nosql_catalog import CATALOG_KEY_FIELDS
+from src.services.nosql_catalog_service import CatalogService
 from src.services.nosql_service import NoSQLService, NoSQLServiceError
 
 router = APIRouter(prefix="/api/nosql", tags=["Parte 2 · CRUD NoSQL"])
@@ -32,6 +34,19 @@ router = APIRouter(prefix="/api/nosql", tags=["Parte 2 · CRUD NoSQL"])
 
 def _service(request: Request) -> NoSQLService:
     return request.app.state.runtime.nosql_service
+
+
+def _catalog(request: Request) -> CatalogService:
+    service = _service(request)
+    return CatalogService(service.connection, integrity=service.integrity, ensure_constraints=False)
+
+
+CORE_COLLECTIONS = {
+    "usuarios": "cpf",
+    "estudantes": "matricula",
+    "cursos": "codigo",
+    "vinculos": "id_vinculo",
+}
 
 
 @router.get("/constraints")
@@ -47,9 +62,30 @@ def get_constraints(request: Request) -> dict[str, Any]:
     return summary
 
 
+@router.get("/colecoes")
+def count_collections(request: Request) -> dict[str, int]:
+    """Quantidade de documentos em cada uma das 16 coleções (mostra o efeito da carga e do CRUD)."""
+    service = _service(request)
+    catalog = _catalog(request)
+    counts = {name: service.connection.get_collection(name).count_documents({}) for name in CORE_COLLECTIONS}
+    counts.update({name: catalog.count(name) for name in CATALOG_KEY_FIELDS})
+    return counts
+
+
+@router.get("/colecoes/{name}")
+def list_catalog_collection(
+    name: str, request: Request, limit: int | None = None, offset: int = 0
+) -> list[dict[str, Any]]:
+    """Lista os documentos de uma das 12 coleções do catálogo (somente leitura)."""
+    try:
+        return _catalog(request).list_all(name, limit=limit, offset=offset)
+    except NoSQLServiceError as exc:
+        raise_structured_http_error(exc)
+
+
 @router.post("/seed")
 def seed_nosql_data(request: Request) -> dict[str, int]:
-    """Popula documentos de exemplo nas coleções caso ainda não existam."""
+    """Carrega as linhas do script original universidade nas 16 coleções (idempotente)."""
     try:
         return _service(request).seed_sample_data()
     except NoSQLServiceError as exc:

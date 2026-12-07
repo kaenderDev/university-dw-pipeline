@@ -13,8 +13,9 @@ from src.domain.models_nosql import (
     STATUS_VINCULO_VALUES,
     TURNO_VALUES,
 )
+from src.repositories.nosql.catalog_schemas import CATALOG_INDEXES, CATALOG_SCHEMAS
 
-COLLECTION_SCHEMAS: dict[str, dict[str, Any]] = {
+CORE_COLLECTION_SCHEMAS: dict[str, dict[str, Any]] = {
     "usuarios": {
         "$jsonSchema": {
             "bsonType": "object",
@@ -73,7 +74,7 @@ COLLECTION_SCHEMAS: dict[str, dict[str, Any]] = {
     },
 }
 
-COLLECTION_INDEXES: dict[str, list[dict[str, Any]]] = {
+CORE_COLLECTION_INDEXES: dict[str, list[dict[str, Any]]] = {
     "usuarios": [
         {"keys": [("cpf", ASCENDING)], "unique": True, "name": "uq_usuario_cpf"},
         {
@@ -85,6 +86,19 @@ COLLECTION_INDEXES: dict[str, list[dict[str, Any]]] = {
     ],
     "cursos": [
         {"keys": [("codigo", ASCENDING)], "unique": True, "name": "uq_curso_codigo"},
+        # UNIQUE(nome, turno, campus, nivel) do Postgres. Só vale quando campus e nivel existem,
+        # porque no SQL uma tupla com NULL nunca é considerada repetida.
+        {
+            "keys": [
+                ("nome", ASCENDING),
+                ("turno", ASCENDING),
+                ("campus", ASCENDING),
+                ("nivel", ASCENDING),
+            ],
+            "unique": True,
+            "name": "uq_curso_nome_turno_campus_nivel",
+            "partialFilterExpression": {"campus": {"$exists": True}, "nivel": {"$exists": True}},
+        },
     ],
     "estudantes": [
         {"keys": [("matricula", ASCENDING)], "unique": True, "name": "uq_estudante_matricula"},
@@ -97,13 +111,24 @@ COLLECTION_INDEXES: dict[str, list[dict[str, Any]]] = {
             "unique": True,
             "name": "uq_vinculo_estudante_curso",
         },
+        # Índice de busca da FK vinculos.curso_codigo (a checagem de RESTRICT consulta por ele).
+        {"keys": [("curso_codigo", ASCENDING)], "name": "ix_vinculo_curso"},
     ],
 }
 
 
+# As 16 coleções: as 4 do CRUD da Parte 2 mais as 12 do restante do script universidade.
+COLLECTION_SCHEMAS: dict[str, dict[str, Any]] = {**CORE_COLLECTION_SCHEMAS, **CATALOG_SCHEMAS}
+COLLECTION_INDEXES: dict[str, list[dict[str, Any]]] = {**CORE_COLLECTION_INDEXES, **CATALOG_INDEXES}
+
+
 def ensure_collections_and_indexes(database: Any, *, is_mock: bool = False) -> None:
-    """Aplica validadores $jsonSchema (no Mongo real) e índices únicos em ambas as engines."""
-    if not is_mock and hasattr(database, "list_collection_names"):
+    """Aplica validadores $jsonSchema e índices únicos nas 16 coleções.
+
+    No MongoDB real o validador entra por ``create_collection``/``collMod``. O mock em memória
+    também aplica o ``$jsonSchema`` (``is_mock`` só indica que o ``collMod`` é dispensável).
+    """
+    if hasattr(database, "list_collection_names"):
         existing = set(database.list_collection_names())
         for coll_name, validator in COLLECTION_SCHEMAS.items():
             if coll_name not in existing:
@@ -112,21 +137,27 @@ def ensure_collections_and_indexes(database: Any, *, is_mock: bool = False) -> N
                 except OperationFailure:
                     # Fallback seguro caso permissões de criação explícita sejam restritas
                     pass
-            else:
+            elif not is_mock:
                 try:
                     database.command({"collMod": coll_name, "validator": validator})
                 except OperationFailure:
                     pass
+            else:
+                database.create_collection(coll_name, validator=validator)
 
     for coll_name, specs in COLLECTION_INDEXES.items():
         collection = database[coll_name]
         for spec in specs:
-            collection.create_index(
-                spec["keys"],
-                unique=spec.get("unique", False),
-                sparse=spec.get("sparse", False),
-                name=spec.get("name"),
-            )
+            options: dict[str, Any] = {
+                "unique": spec.get("unique", False),
+                "name": spec.get("name"),
+            }
+            # O MongoDB não aceita sparse junto com partialFilterExpression: só repassa quando é True.
+            if spec.get("sparse"):
+                options["sparse"] = True
+            if spec.get("partialFilterExpression"):
+                options["partialFilterExpression"] = spec["partialFilterExpression"]
+            collection.create_index(spec["keys"], **options)
 
 
 def get_constraints_summary() -> dict[str, Any]:

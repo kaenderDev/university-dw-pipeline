@@ -13,7 +13,7 @@ Projeto prático da disciplina **Engenharia de Dados** (Prof. André Britto de C
 | Infraestrutura (`Config`, `PostgresConnection`, `MongoConnection`, fallback local) | Concluído | `develop` |
 | Schema relacional (`01_schema_relacional.sql`) e script de setup no RDS | Concluído | `develop` |
 | **Parte 1:** Modelos Pydantic (`models_sql.py`), Repositórios SQL (`RETURNING`), `SQLService` e testes `unittest` | Concluído | `feat/models-sql-repositories` |
-| **Parte 2:** Modelagem e CRUD NoSQL (`models_nosql.py`, `$jsonSchema`, índices únicos, `NoSQLService`) | Concluído | `frontend` |
+| **Parte 2:** Modelagem e CRUD NoSQL: mapeamento das 16 tabelas (`docs/MAPEAMENTO_NOSQL.md`), 16 coleções com `$jsonSchema`/índices/FKs, carga do script original, CRUD de 4 coleções | Código concluído; falta rodar `scripts/demo_crud_mongo.py` na AWS e guardar a evidência | `frontend` + alterações da Parte 2 |
 | **Frontend + API:** Backend FastAPI + UI React/TypeScript/Vite com abas, status em tempo real e alertas de integridade/domínio | Concluído | `frontend` |
 | **Parte 3 (Analytics DW):** Serviço e Dashboard de gráficos (`fato_turma` + dimensões, 2020–2026, filtros) | Concluído | `frontend` |
 | **Parte 3 (ETL):** Pipelines e workflows no Apache Hop (`wf_carga_dw.hwf`) | Externo / Pendente | — |
@@ -28,6 +28,9 @@ AtvEngenhariaDados/
 ├── requirements.txt                              # Dependências Python (inclui FastAPI, Uvicorn, httpx)
 ├── docs/
 │   ├── ARQUITETURA.md                            # Documento de arquitetura do projeto
+│   ├── MAPEAMENTO_NOSQL.md                       # Mapeamento das 16 tabelas -> coleções e das restrições
+│   ├── PESQUISA_NOSQL.md                         # Pesquisa de SGBDs NoSQL e métodos de mapeamento
+│   ├── evidencias/                               # Saídas de scripts/demo_crud_mongo.py (efeito de cada método)
 │   └── Trabalho_Prtico_de_Engenharia_de_Dados-1.pdf
 ├── schemas/
 │   └── universidade.sql                          # Script SQL original de referência
@@ -46,7 +49,8 @@ AtvEngenhariaDados/
 │   │       └── dw_analytics.py                   # Rotas REST da Parte 3 (/api/dw/*)
 │   ├── domain/
 │   │   ├── models_sql.py                         # Modelos Pydantic da Parte 1
-│   │   └── models_nosql.py                       # Modelos Pydantic da Parte 2 (MongoDB)
+│   │   ├── models_nosql.py                       # Modelos Pydantic das coleções do CRUD (MongoDB)
+│   │   └── models_nosql_catalog.py               # Modelos Pydantic das 12 coleções restantes
 │   ├── infrastructure/
 │   │   ├── config.py                             # Leitura de .env e construção de URLs
 │   │   ├── postgres_connection.py                # Conexão PostgreSQL (AWS RDS) + fallback SQLite
@@ -54,7 +58,9 @@ AtvEngenhariaDados/
 │   │   └── mongo_mock.py                         # Mock in-memory compatível com PyMongo
 │   ├── repositories/
 │   │   ├── nosql/
-│   │   │   ├── mongo_schema_validators.py        # Validadores $jsonSchema e índices únicos
+│   │   │   ├── mongo_schema_validators.py        # Validadores $jsonSchema e índices únicos (16 coleções)
+│   │   │   ├── catalog_schemas.py                # $jsonSchema e índices das 12 coleções do catálogo
+│   │   │   ├── foreign_keys.py                   # Registro das FKs e regras de ON DELETE
 │   │   │   └── repositories.py                   # Repositórios PyMongo (usuarios, cursos, estudantes, vinculos)
 │   │   └── sql/
 │   │       ├── base.py                           # BaseSQLRepository (queries parametrizadas + RETURNING)
@@ -65,6 +71,11 @@ AtvEngenhariaDados/
 │   └── services/
 │       ├── sql_service.py                        # Orquestração, validações cruzadas e transações SQL
 │       ├── nosql_service.py                      # Integridade referencial, RESTRICT e domínio no MongoDB
+│       ├── nosql_catalog_service.py              # CRUD com restrições das 12 coleções do catálogo
+│       ├── nosql_integrity.py                    # FOREIGN KEY e ON DELETE (RESTRICT/CASCADE/SET NULL)
+│       ├── nosql_errors.py                       # Exceções compartilhadas da camada NoSQL
+│       ├── sql_script_parser.py                  # Leitura dos INSERT/UPDATE do script universidade
+│       ├── script_loader.py                      # Carga do script original nas 16 coleções
 │       └── dw_analytics_service.py               # Consultas analíticas ao Esquema Estrela (PostgreSQL DW)
 ├── frontend/
 │   ├── package.json                              # React 18, TypeScript, Vite, Recharts, Lucide
@@ -85,6 +96,8 @@ AtvEngenhariaDados/
     ├── test_sql_models_and_repositories.py       # Testes dos modelos Pydantic e repositórios SQL (8 testes)
     ├── test_sql_service.py                       # Testes do SQLService e ciclo completo de CRUD (4 testes)
     ├── test_nosql_service.py                     # Testes do NoSQLService e restrições relacionais (2 testes)
+    ├── test_nosql_catalog.py                     # Restrições das 16 coleções: chave, FK, ON DELETE, domínio (16 testes)
+    ├── test_script_loader.py                     # Parser e carga do script original no MongoDB (13 testes)
     ├── test_api_health.py                        # Testes dos endpoints /api/health e reconnect (2 testes)
     ├── test_api_crud.py                          # Testes end-to-end da API SQL e NoSQL (2 testes)
     └── test_dw_analytics.py                      # Testes do serviço e rotas analíticas do DW (2 testes)
@@ -106,11 +119,13 @@ Cobertura completa das 4 entidades definidas no trabalho: **`usuario`**, **`prof
 - **Repositórios (`src/repositories/sql/`)**: `BaseSQLRepository` com queries parametrizadas e cláusula `RETURNING`.
 - **Serviço (`src/services/sql_service.py`)**: validação de referências, exceções de domínio (`EntityNotFoundError`, `SQLIntegrityError`) e operações compostas atômicas (`criar_professor_com_usuario`, `criar_turma_com_professor`).
 
-### 3. Parte 2 — CRUD NoSQL com Restrições Relacionais (`frontend`)
-Implementa a estratégia em **3 camadas de defesa** documentada em [ARQUITETURA.md](docs/ARQUITETURA.md) para as coleções `usuarios`, `estudantes`, `cursos` e `vinculos`:
-- **Domínio (`src/domain/models_nosql.py`)**: valida `Not Null`, formatos de CPF, `mc` entre `0.0` e `10.0`, `ano_ingresso` e domínios enumerados (`StatusVinculo`: `Ativo`, `Trancado`, `Formado`, `Evadido`; `grau`, `turno`, `nivel`), além de validação temporal (`data_saida >= data_entrada`).
-- **Banco (`src/repositories/nosql/mongo_schema_validators.py`)**: aplica `$jsonSchema` no MongoDB real e índices únicos (`uq_usuario_cpf`, `uq_usuario_login`, `uq_curso_codigo`, `uq_estudante_matricula`, `uq_estudante_usuario_cpf`, `uq_vinculo_id`, `uq_vinculo_estudante_curso`).
-- **Serviço (`src/services/nosql_service.py`)**: valida FKs cruzadas (`estudante -> usuario`, `vinculo -> estudante/curso`) e bloqueia exclusões com dependentes (`ON DELETE RESTRICT`), lançando `NoSQLIntegrityError` e `NoSQLDomainError` com contexto detalhado.
+### 3. Parte 2 — Modelagem e CRUD NoSQL com Restrições Relacionais
+Mapeia as **16 tabelas** do script `universidade` para **16 coleções** do MongoDB (decisões e tabelas completas em [MAPEAMENTO_NOSQL.md](docs/MAPEAMENTO_NOSQL.md); pesquisa de SGBDs em [PESQUISA_NOSQL.md](docs/PESQUISA_NOSQL.md)). Usa a estratégia em **3 camadas de defesa** de [ARQUITETURA.md](docs/ARQUITETURA.md). O CRUD (API e interface) cobre `usuarios`, `estudantes`, `cursos` e `vinculos`; as outras 12 coleções (`departamentos`, `professores`, `disciplinas`, `semestres`, `turmas`, `leciona`, `cursa`, `projetos`, `planos`, `salas`, `horarios`, `alocacoes`) têm as mesmas restrições e são lidas pelo ETL da Parte 3.
+- **Domínio (`src/domain/models_nosql.py`, `models_nosql_catalog.py`)**: valida `Not Null`, formatos de CPF, `mc` entre `0.0` e `10.0`, faixas de `CHECK` (créditos, orçamento, nota) e domínios enumerados (`StatusVinculo`: `Ativo`, `Cancelada`, `Formando`, `Graduado`, os mesmos valores do enum do Postgres; `formacao`, `tipo_jornada_trabalho`, `grau`, `turno`, `nivel`), além de validação temporal.
+- **Banco (`mongo_schema_validators.py`, `catalog_schemas.py`)**: `$jsonSchema` e índices únicos para PK e UNIQUE de todas as coleções (parciais quando a coluna é anulável, para imitar o UNIQUE do SQL).
+- **Serviço (`nosql_service.py`, `nosql_catalog_service.py`, `nosql_integrity.py`)**: valida FKs na gravação e aplica `ON DELETE` (`RESTRICT`, `CASCADE`, `SET NULL`) segundo o registro `foreign_keys.py`. A remoção é planejada antes de executar: se algum `RESTRICT` for violado, nada é alterado.
+- **Carga do script original**: `python scripts/carregar_script_mongo.py` grava as 238 linhas do script nas 16 coleções, passando pelas mesmas camadas (idempotente). O botão "Carregar script original" da interface e `POST /api/nosql/seed` fazem o mesmo. `GET /api/nosql/colecoes` mostra a contagem de cada coleção.
+- **Evidência do CRUD**: `python scripts/demo_crud_mongo.py` executa criar, ler, atualizar e remover nas 4 coleções, mostra o documento e a contagem antes e depois de cada operação (consulta direta ao MongoDB) e as restrições recusando operações inválidas. Recusa rodar no fallback; grava o resultado em `docs/evidencias/`.
 
 ### 4. Interface Web (React + TypeScript + Vite) e API FastAPI (`frontend`)
 - **Navegação & Status em Tempo Real**: abas responsivas para **CRUD Relacional**, **CRUD NoSQL** e **Analytics DW**, com barra superior exibindo status ao vivo dos 3 bancos (`PostgreSQL Operacional`, `MongoDB NoSQL` e `PostgreSQL DW`), latência em ms, indicação de modo (`AWS/Remoto` vs. `Fallback Local`) e botão de reconexão manual.
@@ -187,11 +202,13 @@ Execute a suíte completa de testes unitários e de integração da API:
 source venv/bin/activate
 python -m unittest discover -s tests -v
 ```
-Cobertura atual (**28 testes**):
+Cobertura atual (**57 testes**):
 - `tests/test_infrastructure.py`: `Config`, `PostgresConnection` e `MongoConnection` (8 testes).
 - `tests/test_sql_models_and_repositories.py`: modelos Pydantic e CRUD SQL com `RETURNING` (8 testes).
 - `tests/test_sql_service.py`: ciclo CRUD completo no `SQLService`, integridade e rollback atômico (4 testes).
 - `tests/test_nosql_service.py`: `NoSQLService`, integridade referencial cruzada, `ON DELETE RESTRICT` e domínio (2 testes).
+- `tests/test_nosql_catalog.py`: restrições das 16 coleções (chave, NOT NULL, domínio, FK, `ON DELETE`, `$jsonSchema`) e cobertura do documento de mapeamento (16 testes).
+- `tests/test_script_loader.py`: parser do script SQL e carga das linhas originais nas 16 coleções (13 testes).
 - `tests/test_api_health.py`: endpoints `/api/health` e `/api/health/reconnect` (2 testes).
 - `tests/test_api_crud.py`: endpoints REST das Partes 1 e 2 e respostas de erro estruturadas (2 testes).
 - `tests/test_dw_analytics.py`: agregações do DW (2020–2026), filtros por departamento/disciplina e estado vazio pré-Hop (2 testes).

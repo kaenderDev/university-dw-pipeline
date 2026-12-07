@@ -5,11 +5,12 @@ from __future__ import annotations
 import copy
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Iterable
 
 from bson import ObjectId
 from pymongo import ASCENDING, DESCENDING
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, WriteError
 from pymongo.results import (
     DeleteResult,
     InsertManyResult,
@@ -143,6 +144,81 @@ class _IndexSpec:
     name: str
     keys: list[tuple[str, int]]
     unique: bool = False
+    partial: dict[str, Any] | None = None
+
+
+def _bson_types_of(value: Any) -> set[str]:
+    """Nomes de bsonType que um valor Python satisfaz (inclui o alias 'number')."""
+    if value is None:
+        return {"null"}
+    if isinstance(value, bool):
+        return {"bool"}
+    if isinstance(value, int):
+        kind = "int" if -(2**31) <= value < 2**31 else "long"
+        return {kind, "number"}
+    if isinstance(value, float):
+        return {"double", "number"}
+    if isinstance(value, str):
+        return {"string"}
+    if isinstance(value, dict):
+        return {"object"}
+    if isinstance(value, (list, tuple)):
+        return {"array"}
+    if isinstance(value, datetime):
+        return {"date"}
+    if isinstance(value, ObjectId):
+        return {"objectId"}
+    return {type(value).__name__}
+
+
+def _json_schema_errors(value: Any, schema: dict[str, Any], path: str = "") -> list[str]:
+    """Valida ``value`` contra o subconjunto de $jsonSchema usado no projeto.
+
+    Cobre: bsonType, enum, required, properties, additionalProperties, pattern, minLength,
+    maxLength, minimum, maximum e exclusiveMinimum (booleano, como no MongoDB).
+    """
+    errors: list[str] = []
+    label = path or "documento"
+
+    expected = schema.get("bsonType")
+    if expected is not None:
+        wanted = expected if isinstance(expected, list) else [expected]
+        if not (_bson_types_of(value) & set(wanted)):
+            errors.append(f"{label}: tipo {sorted(_bson_types_of(value))} fora de {wanted}")
+            return errors
+
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append(f"{label}: valor {value!r} fora do domínio {schema['enum']}")
+
+    if isinstance(value, str):
+        if "minLength" in schema and len(value) < schema["minLength"]:
+            errors.append(f"{label}: tamanho menor que {schema['minLength']}")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append(f"{label}: tamanho maior que {schema['maxLength']}")
+        if "pattern" in schema and re.search(schema["pattern"], value) is None:
+            errors.append(f"{label}: não casa com o padrão {schema['pattern']}")
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema:
+            below = value < schema["minimum"]
+            if schema.get("exclusiveMinimum") is True:
+                below = value <= schema["minimum"]
+            if below:
+                errors.append(f"{label}: valor {value} abaixo do mínimo {schema['minimum']}")
+        if "maximum" in schema and value > schema["maximum"]:
+            errors.append(f"{label}: valor {value} acima do máximo {schema['maximum']}")
+
+    if isinstance(value, dict):
+        for field in schema.get("required", []):
+            if field not in value:
+                errors.append(f"{path + '.' if path else ''}{field}: campo obrigatório ausente")
+        properties = schema.get("properties", {})
+        for field, field_value in value.items():
+            if field in properties:
+                errors.extend(_json_schema_errors(field_value, properties[field], f"{path + '.' if path else ''}{field}"))
+            elif schema.get("additionalProperties") is False:
+                errors.append(f"{path + '.' if path else ''}{field}: campo não previsto no schema")
+    return errors
 
 
 class InMemoryMongoCursor:
@@ -213,11 +289,15 @@ class InMemoryMongoCollection:
         for spec in self._indexes.values():
             if not spec.unique:
                 continue
+            if spec.partial is not None and not _matches_filter(candidate, spec.partial):
+                continue
             cand_tuple = tuple(_get_nested_value(candidate, k) for k, _ in spec.keys)
             if all(val is _MISSING for val in cand_tuple):
                 continue
             for idx, existing in enumerate(self._documents):
                 if exclude_index is not None and idx == exclude_index:
+                    continue
+                if spec.partial is not None and not _matches_filter(existing, spec.partial):
                     continue
                 exist_tuple = tuple(_get_nested_value(existing, k) for k, _ in spec.keys)
                 if cand_tuple == exist_tuple:
@@ -231,15 +311,23 @@ class InMemoryMongoCollection:
         *,
         unique: bool = False,
         name: str | None = None,
+        partialFilterExpression: dict[str, Any] | None = None,  # noqa: N803 (nome do PyMongo)
         **_kwargs,
     ) -> str:
         normalized = [(keys, ASCENDING)] if isinstance(keys, str) else list(keys)
         index_name = name or "_".join(f"{k}_{d}" for k, d in normalized)
-        spec = _IndexSpec(name=index_name, keys=normalized, unique=unique)
+        spec = _IndexSpec(
+            name=index_name,
+            keys=normalized,
+            unique=unique,
+            partial=copy.deepcopy(partialFilterExpression) if partialFilterExpression else None,
+        )
 
         if unique:
             seen: set[tuple[Any, ...]] = set()
             for doc in self._documents:
+                if spec.partial is not None and not _matches_filter(doc, spec.partial):
+                    continue
                 key_tuple = tuple(_get_nested_value(doc, k) for k, _ in normalized)
                 if all(v is _MISSING for v in key_tuple):
                     continue
@@ -252,10 +340,24 @@ class InMemoryMongoCollection:
         self._indexes[index_name] = spec
         return index_name
 
+    def _validate_schema(self, doc: dict[str, Any]) -> None:
+        """Reproduz o validador $jsonSchema (nível strict, ação error) do MongoDB real."""
+        schema = (self.validator or {}).get("$jsonSchema")
+        if not schema:
+            return
+        errors = _json_schema_errors(doc, schema)
+        if errors:
+            raise WriteError(
+                "Document failed validation: " + "; ".join(errors),
+                121,
+                {"errmsg": "Document failed validation", "details": errors},
+            )
+
     def insert_one(self, document: dict[str, Any]) -> InsertOneResult:
         doc = copy.deepcopy(document)
         if "_id" not in doc:
             doc["_id"] = ObjectId()
+        self._validate_schema(doc)
         self._check_unique_constraints(doc)
         self._documents.append(doc)
         return InsertOneResult(doc["_id"], acknowledged=True)
@@ -330,6 +432,7 @@ class InMemoryMongoCollection:
         for idx, doc in enumerate(self._documents):
             if _matches_filter(doc, filter):
                 candidate = self._apply_update(doc, update)
+                self._validate_schema(candidate)
                 self._check_unique_constraints(candidate, exclude_index=idx)
                 modified = 1 if candidate != doc else 0
                 self._documents[idx] = candidate
@@ -356,6 +459,7 @@ class InMemoryMongoCollection:
             if _matches_filter(doc, filter):
                 matched += 1
                 candidate = self._apply_update(doc, update)
+                self._validate_schema(candidate)
                 self._check_unique_constraints(candidate, exclude_index=idx)
                 if candidate != doc:
                     modified += 1
